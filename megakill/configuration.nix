@@ -19,6 +19,7 @@
   networking.networkmanager.enable = true;
   networking.firewall.enable = true;
   systemd.network.enable = true;
+  systemd.network.wait-online.enable = false;
 
   # Set your time zone.
   time.timeZone = "America/New_York";
@@ -75,10 +76,13 @@
     isNormalUser = true;
     shell = pkgs.zsh;
     extraGroups = [ "networkmanager" "wheel" ]; # Enable ‘sudo’ for the user.
+    openssh.authorizedKeys.keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBrGLqe44/P8mmy9AwOSDoYwZ5AfppwGW1WLptSbqO9M bree@bastion"
+    ];
     hashedPassword =
       "REDACTED";
   };
-  users.users.root.initialHashedPassword =
+  users.users.root.hashedPassword =
     "REDACTED";
 
   # List packages installed in system profile. To search, run:
@@ -117,6 +121,9 @@
     lolcat
     kde-rounded-corners
     nur.repos.dukzcry.gtk3-nocsd
+    obsidian
+    librewolf
+    tor-browser-bundle-bin
   ];
 
   # gtk3-nocsd
