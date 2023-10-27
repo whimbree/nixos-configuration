@@ -49,6 +49,10 @@
     '';
   };
 
+  # Use zsh
+  programs.zsh.enable = true;
+  environment.shells = [ pkgs.zsh ];
+
   time.timeZone = "America/New_York";
 
   hardware.cpu.amd.updateMicrocode =
@@ -95,7 +99,16 @@
   users.users.root.hashedPassword =
     "REDACTED";
 
-  environment.systemPackages = with pkgs; [ firefox killall ];
+  environment.systemPackages = with pkgs; [
+    firefox
+    killall
+    git
+    vim
+    nano
+    curl
+    inetutils
+    killall
+  ];
 
   # Automatically garbage collect unused packages
   nix.gc = {
