@@ -456,7 +456,6 @@ in {
       ExecStart = "${pkgs.microsocks}/bin/microsocks -i 0.0.0.0 -p 1080";
     };
   };
-
   # Add socket for proxying
   systemd.sockets."proxy-to-sockd" = {
     enable = true;
@@ -464,7 +463,6 @@ in {
     listenStreams = [ "1080" ];
     wantedBy = [ "sockets.target" ];
   };
-
   # Proxy service
   systemd.services."proxy-to-sockd" = {
     enable = true;
