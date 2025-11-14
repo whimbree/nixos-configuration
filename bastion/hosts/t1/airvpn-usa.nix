@@ -89,7 +89,7 @@ in {
   #
   # RESULT:
   # - Root namespace: /etc/resolv.conf → 127.0.0.53 → systemd-resolved → DoT to Cloudflare
-  # - wg-ns namespace: /etc/resolv.conf → 127.0.0.1 → dnsmasq → VPN DNS (10.128.0.1)
+  # - wg-ns namespace: /etc/resolv.conf → 127.0.0.1 → dnsmasq → VPN DNS
   # - Clean separation, no cross-namespace leaks
   services.nscd.enable = false;
   system.nssModules = lib.mkForce [ ];
@@ -213,6 +213,16 @@ in {
 
     preStart = ''
       ${pkgs.coreutils}/bin/mkdir -p /etc/netns/wg-ns
+
+      # Create namespace-specific nsswitch.conf to bypass systemd-resolved
+      cat > /etc/netns/wg-ns/nsswitch.conf <<-'EOF'
+        hosts: files dns
+        networks: files
+        services: files
+        protocols: files
+      EOF
+
+      # Create namespace-specific resolv.conf
       echo "nameserver 127.0.0.1" > /etc/netns/wg-ns/resolv.conf
     '';
 
@@ -250,6 +260,7 @@ in {
 
       # Override the DNS config
       BindReadOnlyPaths = [
+        "/etc/netns/wg-ns/nsswitch.conf:/etc/nsswitch.conf"
         "/etc/netns/wg-ns/resolv.conf:/etc/resolv.conf"
         "/etc/netns/wg-ns/resolv.conf:/etc/static/resolv.conf"
         "/etc/netns/wg-ns/resolv.conf:/run/systemd/resolve/stub-resolv.conf"
