@@ -59,6 +59,8 @@
     hashedPassword =
       "REDACTED";
   };
+  users.users.root.hashedPassword =
+    "REDACTED";
 
   # Use zsh
   programs.zsh.enable = true;
