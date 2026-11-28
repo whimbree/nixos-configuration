@@ -26,4 +26,14 @@
     enable = true;
     uplink = "enp5s0";
   };
+
+  # Remote unlock of bastion: its initrd, reached through wheatley over the
+  # relay tunnel (edge.nix, tunnel.initrd). Its own name, since the initrd
+  # has its own host key.
+  programs.ssh.extraConfig = ''
+    Host bastion-unlock
+      HostName 10.100.0.6
+      User root
+      ProxyJump wheatley
+  '';
 }
