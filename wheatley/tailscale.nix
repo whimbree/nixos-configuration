@@ -61,4 +61,10 @@
   # needed for tailscale exit node
   boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
   boot.kernel.sysctl."net.ipv6.conf.all.forwarding" = 1;
+
+  # BBR + UDP GRO forwarding on the uplink (modules/tailscale-performance.nix).
+  homelab.tailscalePerformance = {
+    enable = true;
+    uplink = "ens3";
+  };
 }

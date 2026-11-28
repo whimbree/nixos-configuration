@@ -7,4 +7,5 @@
   ./snapshot-policy.nix
   ./syncoid-send.nix
   ./kexec-unlock.nix
+  ./tailscale-performance.nix
 ]
