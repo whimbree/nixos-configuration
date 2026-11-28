@@ -54,8 +54,14 @@ in
   #           with client addresses intact.
   #         Checked: Nextcloud Talk uses turn.bspwr.com:3478 and
   #         stun.bspwr.com:3478 (wildcard record, so they follow DDNS).
-  #  4. [~] live = true (committed 2026-11-28); deploy bastion (+ microvm -uR
-  #         gateway, webrtc), then wheatley. DDNS flips the apex
+  #  4. [x] live = true, deployed and checked 2026-11-28: all served names
+  #         resolve to the relay (Cloudflare, Google, Quad9); 24 of 25 sites
+  #         load through it (redlib 404s either way); webrtc, forgejo,
+  #         fluxer and nextcloud egress from the relay; coturn and LiveKit
+  #         advertise it. The gateway still egresses from the house (only
+  #         Porkbun's API sees that). How it was deployed: on bastion,
+  #         nixos-rebuild switch, microvm -uR gateway and webrtc, then
+  #         systemctl start deploy-wheatley. DDNS flips the apex
   #         and wildcard records within a minute. Then check that no served
   #         name still resolves to the house (explicit records at Porkbun
   #         wouldn't follow the wildcard), and that a call works.
