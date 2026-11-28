@@ -15,13 +15,13 @@ in
   #   on the relay). Public DNS and the router are untouched, so visitors
   #   still reach the house directly.
   # live: the cutover. Not wired to anything yet; see the checklist below.
-  enable = false;
+  enable = true;
   live = false;
 
   # Rollout checklist (keep up to date; the plan was agreed 2026-11-25).
   # tests/edge-relay.nix runs the whole path in VMs; run it after any change.
   #  0. [x] Flags, both off; the staged work committed inert.
-  #  1. [ ] enable = true, then:
+  #  1. [~] enable = true (committed); deploy:
   #         a. On wheatley, in /services/headscale/config/config.yaml (not in
   #            Nix): derp.server.stun_listen_addr: "0.0.0.0:3479" and
   #            dns.extra_records_path: /etc/headscale/extra-records.json.
