@@ -4,9 +4,11 @@ let
   # tailnet devices reach the sites directly instead of via the relay. Read
   # by headscale through dns.extra_records_path in its config.yaml.
   gatewayVhosts = self.nixosConfigurations.gateway.config.services.nginx.virtualHosts;
-  extraRecords = pkgs.writeText "headscale-extra-records.json" (builtins.toJSON (map
+  extraRecords = pkgs.writeText "headscale-extra-records.json" (builtins.toJSON ((map
     (name: { inherit name; type = "A"; value = edge.tunnel.home.tailnetIp; })
-    (lib.filter (n: n != "_" && !(lib.hasInfix "*" n)) (lib.attrNames gatewayVhosts))));
+    (lib.filter (n: n != "_" && !(lib.hasInfix "*" n)) (lib.attrNames gatewayVhosts)))
+    # bastion's initrd on its unlock tunnel (ssh -J wheatley root@bastion-unlock).
+    ++ [{ name = "bastion-unlock.whimsy.ts"; type = "A"; value = edge.tunnel.initrd.ip; }]));
 in {
   systemd.services.podman-network-headscale = {
     description = "Create headscale Podman network";
