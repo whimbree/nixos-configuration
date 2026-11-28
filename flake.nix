@@ -60,13 +60,14 @@
   outputs = { self, nixpkgs, microvm, btc-clients-nix, ... }@inputs:
     let
       observability = import ./observability.nix { lib = nixpkgs.lib; };
+      edge = import ./edge.nix { lib = nixpkgs.lib; };
 
       # Helper function for MicroVMs
       mkMicroVM = path:
         nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           specialArgs = {
-            inherit inputs self observability;
+            inherit inputs self observability edge;
             vmName = nixpkgs.lib.removeSuffix ".nix" (baseNameOf path);
           };
           modules = [
@@ -94,7 +95,7 @@
         nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           specialArgs = {
-            inherit inputs self observability;
+            inherit inputs self observability edge;
           } // specialArgs;
           modules = [
             # Physical hosts record the config-repo commit they were built

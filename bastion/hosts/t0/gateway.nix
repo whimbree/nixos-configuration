@@ -1,4 +1,4 @@
-{ config, lib, pkgs, vmName, mkVMNetworking, observability, ... }:
+{ config, lib, pkgs, vmName, mkVMNetworking, observability, edge, ... }:
 let
   vmLib = import ../../lib/vm-lib.nix { inherit lib; };
   vmConfig = vmLib.getAllVMs.${vmName};
@@ -87,6 +87,14 @@ let
   };
 in {
   imports = [ ../../../modules/observability-nginx.nix ];
+
+  # The relay routes by SNI from edge.domains; a vhost outside that list would
+  # be unreachable through it.
+  assertions = map (name: {
+    assertion = name == "_"
+      || lib.any (d: name == d || lib.hasSuffix ".${d}" name) edge.domains;
+    message = "gateway vhost ${name} is not covered by edge.domains (edge.nix).";
+  }) (lib.attrNames config.services.nginx.virtualHosts);
 
   microvm = {
     # Preserve the pre-observability 3 GiB guest-visible startup allocation.
@@ -201,8 +209,22 @@ in {
       }
     '';
 
+    # 443: direct TLS (LAN, other VMs). proxyPort: TLS relayed by the public
+    # edge, with the real client address in a PROXY protocol header.
+    defaultListen = lib.mkIf edge.enable [
+      { addr = "0.0.0.0"; port = 80; ssl = false; }
+      { addr = "0.0.0.0"; port = 443; ssl = true; }
+      { addr = "0.0.0.0"; port = edge.gateway.proxyPort; ssl = true; proxyProtocol = true; }
+    ];
+
     clientMaxBodySize = "100M"; # Reasonable file size limit
-    commonHttpConfig = ''
+    commonHttpConfig = lib.optionalString edge.enable ''
+      # Trust client addresses only from the relay's tunnel address.
+      set_real_ip_from ${edge.tunnel.relay.ip};
+      real_ip_header proxy_protocol;
+      # Never leak proxyPort into redirects.
+      port_in_redirect off;
+    '' + ''
       # Reasonable timeouts for typical web traffic
       proxy_connect_timeout 60s;
       proxy_send_timeout 300s;
@@ -1112,5 +1134,9 @@ in {
   # SSH, HTTP, HTTPS
   networking.firewall = {
     allowedTCPPorts = [ 22 80 443 ];
+    # PROXY protocol listener: the edge relay only.
+    extraCommands = lib.mkIf edge.enable ''
+      iptables -A nixos-fw -p tcp -s ${edge.tunnel.relay.ip} --dport ${toString edge.gateway.proxyPort} -j nixos-fw-accept
+    '';
   };
 }

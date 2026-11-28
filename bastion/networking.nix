@@ -21,6 +21,8 @@ let
     iptables -I FORWARD -s ${ip} -d ${observability.vm.ip} -p tcp --dport ${toString observability.ports.otlpGrpc} -j ACCEPT
   '') observability.producers.directMicrovmIps;
 in {
+  imports = [ ./edge.nix ];
+
   networking = {
     useNetworkd = true;
     firewall = {
