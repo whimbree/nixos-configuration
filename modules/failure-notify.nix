@@ -21,19 +21,32 @@ let
   # it deactivates.
   ntfyUnitResult = pkgs.writeShellApplication {
     name = "ntfy-unit-result";
-    runtimeInputs = [ pkgs.curl pkgs.systemd pkgs.coreutils pkgs.gnused ];
+    runtimeInputs = [ pkgs.curl pkgs.systemd pkgs.coreutils pkgs.gnused pkgs.gnugrep ];
     text = ''
       unit="$1"
       result="''${MONITOR_SERVICE_RESULT:-$(systemctl show -P Result "$unit")}"
       invocation="''${MONITOR_INVOCATION_ID:-$(systemctl show -P InvocationID "$unit")}"
       log=$(journalctl "_SYSTEMD_INVOCATION_ID=$invocation" -o cat --no-pager || true)
 
-      # Some jobs print a summary block starting at "Total:"; otherwise
-      # fall back to the tail of the run's log.
+      # Chatty jobs (syncoid) log a line per snapshot, which pushed the actual
+      # error out of a plain tail. So: a failure shows its error lines first,
+      # then the last lines that aren't progress chatter.
+      quiet=$(grep -vE '^(INFO|DEBUG):' <<<"$log" || true)
+      errors=$(grep -iE 'critical|error|cannot|fail|denied|refused|timed out|no such|not found|killed' <<<"$quiet" \
+        | grep -vE '^(WARNING|NOTE):' | tail -n 8 | cut -c1-300 || true)
+
+      # Some jobs print a summary block starting at "Total:".
       if summary=$(sed -n '/^Total:/,$p' <<<"$log") && [[ -n "$summary" ]]; then
         body="$summary"
+      elif [[ "$result" != success && -n "$errors" ]]; then
+        body="$errors"
+      elif [[ -n "$quiet" ]]; then
+        body=$(tail -n 15 <<<"$quiet")
       else
         body=$(tail -n 15 <<<"$log")
+      fi
+      if [[ "$result" != success ]]; then
+        body="''${body:-(no log output)}"$'\n\n'"Full log: journalctl _SYSTEMD_INVOCATION_ID=$invocation"
       fi
 
       if [[ "$result" == success ]]; then
@@ -73,31 +86,52 @@ in {
   };
 
   # Upgrades install new kernels but nothing reboots into them (bastion's
-  # LUKS passphrase rules out unattended reboots), so nag daily until it's
-  # done: the job fails, and its failure is the alert.
+  # LUKS passphrase rules out unattended reboots), so remind daily until it's
+  # done. A reminder, not an alarm: normal priority, its own tag. The job
+  # only fails (and so raises a 🚨 alert) if the check or the send breaks.
   systemd.services.reboot-needed = {
-    description = "Check whether the running kernel is the installed one";
+    description = "Remind to reboot when the running kernel isn't the installed one";
     startAt = "*-*-* 12:00:00";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
     unitConfig.OnFailure = hook;
+    path = [ pkgs.curl pkgs.coreutils ];
     serviceConfig = {
       Type = "oneshot";
       DynamicUser = true;
+      LoadCredential = "ntfy-token:${config.sops.secrets.ntfy_token.path}";
     };
     script = ''
-      stale=0
-      for part in kernel initrd kernel-modules; do
-        booted=$(readlink -f /run/booted-system/$part)
-        current=$(readlink -f /run/current-system/$part)
-        if [ "$booted" != "$current" ]; then
-          echo "$part: running $(basename "$booted"), installed $(basename "$current")"
-          stale=1
+      set -euo pipefail
+      # Kernel version of a system, e.g. 6.18.64.
+      version() { ls "$1/kernel-modules/lib/modules"; }
+      running=$(version /run/booted-system)
+      installed=$(version /run/current-system)
+
+      if [ "$running" != "$installed" ]; then
+        title="${host}: reboot for kernel $installed"
+        body="Running $running, installed $installed. Reboot ${host} when convenient."
+      else
+        same=1
+        for part in kernel initrd kernel-modules; do
+          [ "$(readlink -f /run/booted-system/$part)" = "$(readlink -f /run/current-system/$part)" ] || same=0
+        done
+        if [ "$same" -eq 1 ]; then
+          echo "running the installed kernel ($running)"
+          exit 0
         fi
-      done
-      if [ "$stale" -eq 1 ]; then
-        echo "Reboot ${host} when convenient."
-        exit 1
+        title="${host}: reboot for a rebuilt kernel or initrd"
+        body="Still $running, but the kernel, initrd or modules were rebuilt. Reboot ${host} when convenient."
       fi
-      echo "running the installed kernel"
+
+      echo "$body"
+      curl -fsS --retry 3 --max-time 30 \
+        -H "Authorization: Bearer $(<"$CREDENTIALS_DIRECTORY/ntfy-token")" \
+        -H "Title: $title" \
+        -H "Priority: default" \
+        -H "Tags: hourglass_flowing_sand" \
+        --data-binary "$body" \
+        https://ntfy.whimsical.cloud/monitoring >/dev/null
     '';
   };
 
