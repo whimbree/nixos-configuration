@@ -38,7 +38,9 @@ in {
       # STUN for the embedded DERP. With edge.enable, 3478 belongs to coturn
       # (forwarded by the relay), so STUN moves to 3479; config.yaml's
       # derp.server.stun_listen_addr must say 0.0.0.0:3479 to match.
-      (if edge.enable then "0.0.0.0:3479:3479" else "0.0.0.0:3478:3478")
+      # /udp: STUN is UDP; without it podman publishes TCP only (it did, so
+      # this STUN was unreachable until 2026-11-28).
+      (if edge.enable then "0.0.0.0:3479:3479/udp" else "0.0.0.0:3478:3478/udp")
       "127.0.0.1:8080:8080"
     ];
     cmd = [ "serve" ];
