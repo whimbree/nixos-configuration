@@ -94,6 +94,10 @@ in {
     certs."gaybottoms.org" = {
       domain = "*.gaybottoms.org";
       extraDomainNames = [ "gaybottoms.org" ];
+      # coturn (user turnserver) reads it for TURN over TLS on 5349. With the
+      # default group (acme) it couldn't, so 5349 never listened.
+      group = "turnserver";
+      reloadServices = [ "coturn.service" ];
       dnsProvider = "porkbun";
       environmentFile = config.sops.templates."porkbun-credentials".path;
     };
