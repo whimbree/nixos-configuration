@@ -64,6 +64,8 @@ in {
       extraArgs = commonArgs
         ++ map (dataset: "--exclude-datasets=^${dataset}(/|$)") ssd.skipped;
       service.unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
+      # zfs allow/unallow can wait minutes for a busy pool (megakill/replication.nix).
+      service.serviceConfig.TimeoutStopSec = "15min";
     };
 
     # Pulled: wheatley's key (wheatley/backup.nix) can only list and send.
@@ -76,6 +78,8 @@ in {
       # Its filter allows no compressor or buffer in the remote command.
       extraArgs = commonArgs ++ [ "--compress=none" ];
       service.unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
+      # zfs allow/unallow can wait minutes for a busy pool (megakill/replication.nix).
+      service.serviceConfig.TimeoutStopSec = "15min";
     };
   };
   # Not at the same time as the SSD copy.

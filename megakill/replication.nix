@@ -56,6 +56,11 @@ let
   home = "/persist/var/lib/syncoid";
   key = "${home}/bastion_ed25519";
 
+  # zfs allow/unallow (before and after each run) wait for a transaction group
+  # to sync, which takes minutes while lake is busy receiving; the default 30s
+  # stop timeout failed runs whose copy had finished.
+  stopTimeout = "15min";
+
   commonArgs = [
     "--no-sync-snap"
     "--no-rollback"
@@ -85,6 +90,7 @@ in {
       extraArgs = commonArgs ++ [ "--skip-parent" ]
         ++ map (dataset: "--exclude-datasets=^${dataset}(/|$)") ssd.skipped;
       service.unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
+      service.serviceConfig.TimeoutStopSec = stopTimeout;
     };
 
     commands."bastion-ocean-to-lake" = {
@@ -102,6 +108,7 @@ in {
         "--exclude-datasets=^ocean/(?!(${lib.concatStringsSep "|" ocean.datasets})(/|$))"
       ];
       service.unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
+      service.serviceConfig.TimeoutStopSec = stopTimeout;
     };
 
     # Local, so no ssh. Snapshots are sanoid's, from megakill/backup.nix.
@@ -118,6 +125,7 @@ in {
         "--skip-parent"
       ];
       service.unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
+      service.serviceConfig.TimeoutStopSec = stopTimeout;
     };
   };
   systemd.timers.syncoid-bastion-ocean-to-lake.timerConfig.OnCalendar =

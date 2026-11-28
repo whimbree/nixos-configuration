@@ -31,7 +31,14 @@ let
       # Chatty jobs (syncoid) log a line per snapshot, which pushed the actual
       # error out of a plain tail. So: a failure shows its error lines first,
       # then the last lines that aren't progress chatter.
-      quiet=$(grep -vE '^(INFO|DEBUG):' <<<"$log" || true)
+      # Also dropped: nologin's line each time a tool runs a service user's
+      # login shell (syncoid does), which is noise, not a login attempt.
+      quiet=$(grep -vE '^(INFO|DEBUG):|^Attempted login by UNKNOWN' <<<"$log" || true)
+      # systemd's own account of the failure ("State 'stop-post' timed out",
+      # "Main process exited, code=killed"); logged under INVOCATION_ID
+      # without the underscore, so not part of $log.
+      manager=$(journalctl "INVOCATION_ID=$invocation" "UNIT=$unit" -o cat --no-pager 2>/dev/null \
+        | grep -E 'timed out|exited|Killing|Failed with|status=' | tail -n 4 || true)
       errors=$(grep -iE 'critical|error|cannot|fail|denied|refused|timed out|no such|not found|killed' <<<"$quiet" \
         | grep -vE '^(WARNING|NOTE):' | tail -n 8 | cut -c1-300 || true)
 
@@ -46,6 +53,9 @@ let
         body=$(tail -n 15 <<<"$log")
       fi
       if [[ "$result" != success ]]; then
+        if [[ -n "$manager" ]]; then
+          body="systemd: $manager"$'\n\n'"''${body:-(no log output)}"
+        fi
         body="''${body:-(no log output)}"$'\n\n'"Full log: journalctl _SYSTEMD_INVOCATION_ID=$invocation"
       fi
 
