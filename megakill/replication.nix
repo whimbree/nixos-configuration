@@ -3,6 +3,10 @@
 # the important datasets on ocean (Immich and Nextcloud files, the NAS share).
 # The first copies are on bastion's ocean (bastion/replication.nix).
 #
+# Also a copy of megakill's own SSD (rpool/safe: home, persist, services) on
+# lake, so losing the NVMe doesn't lose them. rpool/local (nix store, root,
+# logs) is rebuilt from the flake or wiped at boot and isn't copied.
+#
 # bastion's key for us can only list and send those datasets
 # (homelab.syncoidSend in bastion/replication.nix). Only sanoid's snapshots
 # are copied; nothing on lake is ever rolled back or deleted by syncoid, and
@@ -12,6 +16,8 @@
 #   zfs set readonly=on lake/backup/bastion          # mountpoint is none
 #   zfs create -p lake/backup/bastion/rpool/safe
 #   zfs create -p lake/backup/bastion/ocean/backup   # parent for duplicati
+#   zfs create -o mountpoint=none -o readonly=on lake/backup/megakill
+#   zfs create -p lake/backup/megakill/rpool/safe
 #
 # To get a file back, mount a snapshot of the copy, e.g.
 #   mount -t zfs lake/backup/bastion/ocean/nas/bree@<snap> /mnt
@@ -35,6 +41,11 @@ let
     # bastion/replication.nix. Not copied: media, images, downloads, and the
     # other hosts' backups kept on ocean.
     datasets = [ "services" "nas" "files" "public" "backup/duplicati" ];
+  };
+
+  local = {
+    source = "rpool/safe";
+    target = "lake/backup/megakill/rpool/safe";
   };
 
   # Kept in /persist so it survives the root rollback. Created once by hand:
@@ -92,9 +103,28 @@ in {
       ];
       service.unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
     };
+
+    # Local, so no ssh. Snapshots are sanoid's, from megakill/backup.nix.
+    commands."megakill-ssd-to-lake" = {
+      inherit (local) source target;
+      recursive = true;
+      sendOptions = "L c";
+      recvOptions = "u";
+      extraArgs = [
+        "--no-sync-snap"
+        "--no-rollback"
+        "--no-resume"
+        "--include-snaps=^autosnap_"
+        "--skip-parent"
+      ];
+      service.unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
+    };
   };
   systemd.timers.syncoid-bastion-ocean-to-lake.timerConfig.OnCalendar =
     lib.mkForce "*-*-* *:40:00";
+  # After megakill's own sanoid at :00.
+  systemd.timers.syncoid-megakill-ssd-to-lake.timerConfig.OnCalendar =
+    lib.mkForce "*-*-* *:50:00";
 
   users.users.syncoid.home = lib.mkForce home;
   # Z: the key may have been made by root before syncoid's account existed.
@@ -103,7 +133,7 @@ in {
     "Z ${home} - syncoid syncoid -"
   ];
 
-  services.sanoid.datasets = lib.genAttrs [ ssd.target ocean.target ] (_: {
+  services.sanoid.datasets = lib.genAttrs [ ssd.target ocean.target local.target ] (_: {
     useTemplate = [ "replica" ];
     recursive = true;
     processChildrenOnly = true;
@@ -118,7 +148,7 @@ in {
   # check the copies themselves against what bastion has now, which also
   # catches a new dataset on bastion that nobody snapshots.
   systemd.services.copy-freshness = {
-    description = "Check that the copies of bastion on lake are recent";
+    description = "Check that the copies of bastion and megakill on lake are recent";
     startAt = "*-*-* 10:15:00";
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
@@ -174,6 +204,11 @@ in {
         for dataset in $datasets; do
           check "${ocean.target}''${dataset#${ocean.source}}"
         done
+      done
+
+      for dataset in $(zfs list -H -t filesystem,volume -o name -r ${local.source}); do
+        [ "$dataset" = ${local.source} ] && continue
+        check "${local.target}''${dataset#${local.source}}"
       done
 
       [ "$stale" -eq 0 ] || exit 1
