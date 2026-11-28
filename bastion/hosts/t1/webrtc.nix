@@ -1,4 +1,4 @@
-{ config, lib, pkgs, vmName, mkVMNetworking, ... }:
+{ config, lib, pkgs, vmName, mkVMNetworking, edge, ... }:
 let
   vmLib = import ../../lib/vm-lib.nix { inherit lib; };
   vmConfig = vmLib.getAllVMs.${vmName};
@@ -134,12 +134,16 @@ in {
     after = [ "acme-gaybottoms.org.service" "sops-install-secrets.service" ];
     wants = [ "acme-gaybottoms.org.service" ];
   };
-  systemd.services.coturn.preStart = lib.mkAfter ''
+  # The address coturn hands to clients as its relay address. With edge.live
+  # it's the relay's; looking it up would publish the house to every caller.
+  systemd.services.coturn.preStart = lib.mkAfter (if edge.live then ''
+    echo "external-ip=${edge.relay.publicIp}" >> /run/coturn/turnserver.cfg
+  '' else ''
     IP=$(${pkgs.dnsutils}/bin/dig +short myip.opendns.com @resolver1.opendns.com 2>/dev/null | ${pkgs.coreutils}/bin/tr -d '[:space:]')
     if [[ -n "$IP" ]]; then
       echo "external-ip=$IP" >> /run/coturn/turnserver.cfg
     fi
-  '';
+  '');
 
   # LiveKit server (host networking to avoid double-NAT for UDP media traffic)
   virtualisation.oci-containers = {
@@ -150,7 +154,10 @@ in {
         image = "docker.io/livekit/livekit-server:${livekitVersion}";
         volumes =
           [ "/fluxer-config/livekit.yaml:/etc/livekit/livekit.yaml:ro" ];
-        cmd = [ "--config" "/etc/livekit/livekit.yaml" ];
+        # With edge.live, advertise the relay as the media address instead of
+        # letting use_external_ip discover it over STUN.
+        cmd = [ "--config" "/etc/livekit/livekit.yaml" ]
+          ++ lib.optionals edge.live [ "--node-ip" edge.relay.publicIp ];
         # ports = [
         #   "0.0.0.0:7880:7880"
         #   "0.0.0.0:7881:7881/tcp"
@@ -188,7 +195,8 @@ in {
 
   systemd.timers.coturn-ip-watcher = {
     description = "Check for external IP changes";
-    wantedBy = [ "timers.target" ];
+    # With edge.live the address is fixed (the relay's).
+    wantedBy = lib.mkIf (!edge.live) [ "timers.target" ];
     timerConfig = {
       OnBootSec = "30s";
       OnUnitInactiveSec = "30s";

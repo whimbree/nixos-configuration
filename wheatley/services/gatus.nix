@@ -30,6 +30,10 @@ let
     group = "bastion";
     url = "https://${host}";
     inherit interval;
+    # Public DNS, not MagicDNS: tailnet devices get bastion's tailnet address
+    # for these names (headscale extra_records), and this must keep checking
+    # what visitors reach.
+    client.dns-resolver = "tcp://1.1.1.1:53";
     conditions = [
       "[CONNECTED] == true"
       "[STATUS] < 500"
@@ -78,6 +82,7 @@ let
       group = "bastion";
       url = "tcp://git.bspwr.com:2222";
       inherit interval;
+      client.dns-resolver = "tcp://1.1.1.1:53";
       conditions = [ "[CONNECTED] == true" ];
       alerts = ntfyAlert;
     }

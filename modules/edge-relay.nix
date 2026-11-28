@@ -35,7 +35,9 @@ in
       # No Endpoint: home dials out to us, so nothing here reveals its address.
       wireguardPeers = [{
         PublicKey = tunnel.home.publicKey;
-        AllowedIPs = [ "${tunnel.home.ip}/32" "${gateway.ip}/32" ];
+        # The home end and every VM behind it: relayed HTTPS to the gateway,
+        # forwarded ports, and (once live) the VMs' outbound traffic.
+        AllowedIPs = [ "${tunnel.home.ip}/32" edge.vmSubnet ];
       }];
     };
 
@@ -43,13 +45,47 @@ in
       matchConfig.Name = tunnel.interface;
       address = [ "${tunnel.relay.ip}/${toString tunnel.prefixLength}" ];
       routes = [{
-        Destination = "${gateway.ip}/32";
+        Destination = edge.vmSubnet;
         PreferredSource = tunnel.relay.ip;
         Scope = "link";
       }];
     };
 
     networking.firewall.allowedUDPPorts = [ tunnel.port ];
+
+    # Public non-HTTPS ports go straight to their VMs (edge.forwards), with
+    # the client's address intact; bastion routes the replies back to us.
+    # The VMs' own outbound traffic (edge.egress, once live) leaves with our
+    # address. Own chains, so a firewall reload replaces them cleanly.
+    networking.firewall.extraCommands = ''
+      iptables -t nat -N edge-dnat 2>/dev/null || iptables -t nat -F edge-dnat
+      ${lib.concatMapStrings (f: ''
+        iptables -t nat -A edge-dnat -p ${f.proto} --dport ${f.port} -j DNAT --to-destination ${f.ip}${lib.optionalString (f.to != null) ":${f.to}"}
+      '') edge.forwards}
+      iptables -t nat -D PREROUTING -i ${relay.uplink} -j edge-dnat 2>/dev/null || true
+      iptables -t nat -I PREROUTING -i ${relay.uplink} -j edge-dnat
+
+      iptables -t nat -N edge-snat 2>/dev/null || iptables -t nat -F edge-snat
+      iptables -t nat -A edge-snat -s ${edge.vmSubnet} -o ${relay.uplink} -j MASQUERADE
+      iptables -t nat -D POSTROUTING -j edge-snat 2>/dev/null || true
+      iptables -t nat -I POSTROUTING -j edge-snat
+
+      # Forwarding: only into the tunnel for DNATed connections, and out of
+      # it to the internet; nothing else crosses.
+      iptables -N edge-forward 2>/dev/null || iptables -F edge-forward
+      iptables -A edge-forward -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+      iptables -A edge-forward -i ${relay.uplink} -o ${tunnel.interface} -m conntrack --ctstate DNAT -j ACCEPT
+      iptables -A edge-forward -i ${tunnel.interface} -o ${relay.uplink} -s ${edge.vmSubnet} -j ACCEPT
+      iptables -A edge-forward -i ${tunnel.interface} -j DROP
+      iptables -A edge-forward -o ${tunnel.interface} -j DROP
+      iptables -D FORWARD -j edge-forward 2>/dev/null || true
+      iptables -I FORWARD -j edge-forward
+    '';
+    networking.firewall.extraStopCommands = ''
+      iptables -t nat -D PREROUTING -i ${relay.uplink} -j edge-dnat 2>/dev/null || true
+      iptables -t nat -D POSTROUTING -j edge-snat 2>/dev/null || true
+      iptables -D FORWARD -j edge-forward 2>/dev/null || true
+    '';
 
     services.nginx = {
       # Each relayed connection holds two sockets; nginx's default of 512 is low.

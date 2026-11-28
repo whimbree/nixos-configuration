@@ -1,4 +1,13 @@
-{ config, pkgs, lib, ... }: {
+{ config, pkgs, lib, self, edge, ... }:
+let
+  # Every name the gateway serves, pointed at bastion's tailnet address, so
+  # tailnet devices reach the sites directly instead of via the relay. Read
+  # by headscale through dns.extra_records_path in its config.yaml.
+  gatewayVhosts = self.nixosConfigurations.gateway.config.services.nginx.virtualHosts;
+  extraRecords = pkgs.writeText "headscale-extra-records.json" (builtins.toJSON (map
+    (name: { inherit name; type = "A"; value = edge.tunnel.home.tailnetIp; })
+    (lib.filter (n: n != "_" && !(lib.hasInfix "*" n)) (lib.attrNames gatewayVhosts))));
+in {
   systemd.services.podman-network-headscale = {
     description = "Create headscale Podman network";
     wantedBy = [ "multi-user.target" ];
@@ -22,9 +31,14 @@
     volumes = [
       "/services/headscale/config:/etc/headscale"
       "/services/headscale/data:/var/lib/headscale"
+    ] ++ lib.optionals edge.enable [
+      "${extraRecords}:/etc/headscale/extra-records.json:ro"
     ];
     ports = [
-      "0.0.0.0:3478:3478"
+      # STUN for the embedded DERP. With edge.enable, 3478 belongs to coturn
+      # (forwarded by the relay), so STUN moves to 3479; config.yaml's
+      # derp.server.stun_listen_addr must say 0.0.0.0:3479 to match.
+      (if edge.enable then "0.0.0.0:3479:3479" else "0.0.0.0:3478:3478")
       "127.0.0.1:8080:8080"
     ];
     cmd = [ "serve" ];

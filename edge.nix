@@ -19,28 +19,43 @@ in
   live = false;
 
   # Rollout checklist (keep up to date; the plan was agreed 2026-11-25).
+  # tests/edge-relay.nix runs the whole path in VMs; run it after any change.
   #  0. [x] Flags, both off; the staged work committed inert.
-  #  1. [ ] enable = true. Deploy gateway VM, then bastion, then the relay
-  #         (bastion's deploy-wheatley job, or deploy-rs from megakill).
+  #  1. [ ] enable = true, then:
+  #         a. On wheatley, in /services/headscale/config/config.yaml (not in
+  #            Nix): derp.server.stun_listen_addr: "0.0.0.0:3479" and
+  #            dns.extra_records_path: /etc/headscale/extra-records.json.
+  #            Both take effect when the deploy restarts the container.
+  #         b. Deploy bastion (gateway VM included), then wheatley.
   #         Check: wg-edge handshake on both ends; the sites through the relay
   #         with curl --resolve <domain>:443:<relay ip>; real client IPs in the
-  #         gateway's logs; iperf3 across wg-edge.
-  #  2. [ ] Home path: LAN and tailnet clients keep going straight to bastion,
-  #         not out through the relay and back.
-  #  3. [ ] Build the cutover behind `live`:
-  #         - porkbun-ddns publishes the relay IP instead of the house IP;
-  #         - coturn's external-ip = relay.publicIp (it currently asks OpenDNS,
-  #           i.e. publishes the house IP to every TURN client);
-  #         - outbound via the relay for webrtc, forgejo, fluxer, nextcloud;
-  #         - the relay forwards the other public ports: git SSH 2222, the
-  #           Monero node, LiveKit and coturn (3478, 5349, 50000-53999/udp);
-  #         - check Nextcloud Talk's TURN setting (occ talk:turn:list) points
-  #           at turn.gaybottoms.org.
-  #  4. [ ] live = true, gateway VM last; DDNS flips DNS to the relay.
+  #         gateway's logs; git SSH and TURN through the relay IP; tailnet
+  #         names resolving to home.tailnetIp; iperf3 across wg-edge.
+  #  2. [x] Home path (built; live with step 1): headscale extra_records point
+  #         every gateway vhost at bastion's tailnet address, and bastion hands
+  #         80/443 from tailscale0 to the gateway. LAN devices without
+  #         Tailscale hairpin through the relay unless the router's dnsmasq
+  #         answers for the domains (Merlin: /jffs/configs/dnsmasq.conf.add,
+  #         address=/<domain>/192.168.69.59) -- optional.
+  #  3. [x] Cutover built behind `live` (tests/edge-relay.nix):
+  #         - porkbun-ddns publishes relay.publicIp;
+  #         - coturn's external-ip and LiveKit's --node-ip = relay.publicIp;
+  #         - egress VMs (webrtc, forgejo, fluxer, nextcloud) go out via the
+  #           relay; their LAN, VM and tailnet traffic stays local;
+  #         - the relay DNATs edge.forwards (git SSH, Monero, coturn, LiveKit)
+  #           with client addresses intact.
+  #         Still to check by hand: Nextcloud Talk's TURN server
+  #         (occ talk:turn:list) is turn.gaybottoms.org.
+  #  4. [ ] live = true; deploy bastion, then wheatley. DDNS flips the apex
+  #         and wildcard records within a minute. Then check that no served
+  #         name still resolves to the house (explicit records at Porkbun
+  #         wouldn't follow the wildcard), and that a call works.
   #  5. [ ] Router (Asuswrt-Merlin): remove the port forwards; limit bastion's
-  #         DNAT to the LAN; CAA records; new house IP last (clone a new WAN
-  #         MAC), so every old DNS record points nowhere.
-  #  Later: CrowdSec on the relay (optional).
+  #         DNAT (bastion/networking.nix forward-* services) to the LAN; CAA
+  #         records; new house IP last (clone a new WAN MAC), so every old DNS
+  #         record points nowhere.
+  #  Later: CrowdSec on the relay (optional); a second relay (Miami) with two
+  #  A records; ntfy + gatus on the Miami box.
 
   # Served by the gateway VM. Matches the apex and every subdomain.
   domains = [
@@ -54,6 +69,7 @@ in
   relay = {
     host = "wheatley";
     publicIp = "199.195.253.35";
+    uplink = "ens3"; # the relay's internet-facing interface
   };
 
   tunnel = {
@@ -69,6 +85,9 @@ in
     };
     home = {
       ip = "10.100.0.2";
+      # bastion's tailnet address: where tailnet devices reach the sites
+      # directly (headscale extra_records, bastion/edge.nix).
+      tailnetIp = "100.64.0.4";
       publicKey = "CmcOLf5dkvtOx10u1PzTsH3siLC1lW6/fIRRfQgwkgQ=";
     };
   };
@@ -79,5 +98,41 @@ in
     # TLS listener that requires a PROXY protocol header. 443 stays a plain TLS
     # listener for the LAN and the other VMs.
     proxyPort = 8443;
+  };
+
+  # Every MicroVM on bastion. The relay routes this block into the tunnel.
+  vmSubnet = "10.0.0.0/20";
+
+  # Public non-HTTPS ports. The relay DNATs each to the VM, so the VM sees
+  # the real client address; bastion sends the replies back into the tunnel
+  # (connection mark `routing.mark`). Same ports bastion forwards from the
+  # house today (bastion/networking.nix). `to`: the VM's port, when it
+  # differs. Ranges use iptables syntax.
+  forwards = let
+    on = vm: proto: port: { inherit proto port; ip = (vmLib.getVM vm).ip; to = null; };
+  in [
+    (on "forgejo" "tcp" "2222") # git over SSH
+    ((on "airvpn-switzerland" "tcp" "18089") // { to = "46279"; }) # Monero RPC
+    (on "webrtc" "udp" "3478") # coturn STUN/TURN
+    (on "webrtc" "tcp" "3478")
+    (on "webrtc" "tcp" "5349") # coturn TURN over TLS / DTLS
+    (on "webrtc" "udp" "5349")
+    (on "webrtc" "udp" "50000:51999") # coturn relay ports
+    (on "webrtc" "tcp" "7881") # LiveKit ICE over TCP
+    (on "webrtc" "udp" "52000:53999") # LiveKit media
+  ];
+
+  # VMs whose outbound internet traffic leaves through the relay once `live`
+  # is on, so webhooks, federation, link previews and TURN relaying don't
+  # reveal the house. Their LAN, VM and tailnet traffic stays local.
+  egress = map (vm: (vmLib.getVM vm).ip) [ "webrtc" "forgejo" "fluxer" "nextcloud" ];
+
+  # Policy routing on bastion: connections that arrived through the tunnel,
+  # and egress VMs' traffic, use this table (default route: the tunnel).
+  routing = {
+    table = 2045;
+    mark = "0x2e"; # connection mark, low byte only (mask 0xff)
+    homeMark = "0x2f"; # connections that came in through the house
+    uplink = "enp1s0"; # bastion's internet-facing interface
   };
 }
