@@ -17,6 +17,8 @@ let
   inherit (edge) gateway relay tunnel routing;
   ipt = "${pkgs.iptables}/bin/iptables";
   markMask = "0xff";
+  # The initrd's unlock-tunnel key (see boot.initrd below).
+  initrdKey = "/persist/etc/secrets/initrd/wg_initrd.key";
 in
 {
   config = lib.mkIf edge.enable {
@@ -116,6 +118,64 @@ in
       ${ipt} -t nat -A PREROUTING -i tailscale0 -p tcp -m multiport --dports 80,443 -j DNAT --to-destination ${gateway.ip}
       ${ipt} -I FORWARD -i tailscale0 -d ${gateway.ip} -o ${gateway.interface} -p tcp -m multiport --dports 80,443 -j ACCEPT
     '';
+    # Remote unlock without a port at the house: the initrd dials the relay on
+    # its own tunnel (edge.tunnel.initrd), and the passphrase is entered with
+    #   ssh -J wheatley root@${tunnel.initrd.ip}
+    # The initrd's sshd (boot.nix) listens on every address, this one too.
+    # The key is created once on bastion:
+    #   sudo nix shell nixpkgs#wireguard-tools -c sh -c \
+    #     'umask 077; wg genkey > ${initrdKey}'
+    # and its public key goes in edge.tunnel.initrd.publicKey.
+    boot.initrd = lib.mkIf (tunnel.initrd.publicKey != null) {
+      kernelModules = [ "wireguard" ];
+      secrets."/etc/wireguard/${tunnel.initrd.interface}.key" = initrdKey;
+      systemd.network.netdevs."20-${tunnel.initrd.interface}" = {
+        netdevConfig = {
+          Name = tunnel.initrd.interface;
+          Kind = "wireguard";
+          MTUBytes = toString tunnel.mtu;
+        };
+        wireguardConfig.PrivateKeyFile = "/etc/wireguard/${tunnel.initrd.interface}.key";
+        wireguardPeers = [{
+          PublicKey = tunnel.relay.publicKey;
+          # Resolved by systemd-resolved in the initrd (DNS in boot.nix).
+          Endpoint = "${relay.hostname}:${toString tunnel.port}";
+          AllowedIPs = [ "${tunnel.relay.ip}/32" ];
+          PersistentKeepalive = 25;
+        }];
+      };
+      systemd.network.networks."20-${tunnel.initrd.interface}" = {
+        matchConfig.Name = tunnel.initrd.interface;
+        address = [ "${tunnel.initrd.ip}/32" ];
+        routes = [{ Destination = "${tunnel.relay.ip}/32"; }];
+      };
+      # initrd secrets arrive root-only; networkd runs as systemd-network.
+      systemd.extraBin.chown = "${pkgs.coreutils}/bin/chown";
+      systemd.services."${tunnel.initrd.interface}-key" = {
+        description = "Hand the unlock tunnel's key to networkd";
+        wantedBy = [ "systemd-networkd.service" ];
+        before = [ "systemd-networkd.service" ];
+        unitConfig.DefaultDependencies = false;
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "/bin/chown systemd-network /etc/wireguard/${tunnel.initrd.interface}.key";
+        };
+      };
+
+      # Gone before the real system starts, which brings up wg-edge.
+      systemd.extraBin.ip = "${pkgs.iproute2}/bin/ip";
+      systemd.services."${tunnel.initrd.interface}-down" = {
+        description = "Remove the initrd's unlock tunnel";
+        wantedBy = [ "initrd-switch-root.target" ];
+        before = [ "initrd-switch-root.target" ];
+        unitConfig.DefaultDependencies = false;
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "-/bin/ip link del ${tunnel.initrd.interface}";
+        };
+      };
+    };
+
     # WireGuard keeps the address it resolved at setup; if the relay moves
     # (new VPS, new IP), point the tunnel at the new address.
     systemd.services.edge-endpoint-refresh = {

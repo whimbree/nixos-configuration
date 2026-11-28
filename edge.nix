@@ -108,6 +108,15 @@ in
       tailnetIp = "100.64.0.4";
       publicKey = "CmcOLf5dkvtOx10u1PzTsH3siLC1lW6/fIRRfQgwkgQ=";
     };
+    # bastion's initrd: its own small tunnel to the relay, so the cryptkey
+    # passphrase can be entered with `ssh -J wheatley root@<ip>` and no port
+    # open at the house. Its own key (the initrd sits unencrypted on /boot),
+    # which the relay accepts for this /32 only. null: not set up.
+    initrd = {
+      ip = "10.100.0.6";
+      interface = "wg-initrd";
+      publicKey = null;
+    };
   };
 
   gateway = {
