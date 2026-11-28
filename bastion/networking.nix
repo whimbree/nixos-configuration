@@ -135,7 +135,7 @@ in {
       # Traffic from internet:80 → bastion:80 gets rewritten to → gateway:80
       # Source IP is preserved at this stage (e.g., 203.0.113.5 stays 203.0.113.5)
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
-        -i enp1s0 \
+        -i enp1s0 -s 192.168.69.0/24 \
         -p tcp --dport 80 \
         -j DNAT --to-destination $GATEWAY_IP:80
       
@@ -156,7 +156,7 @@ in {
 
       # DNAT: Same for HTTPS traffic
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
-        -i enp1s0 \
+        -i enp1s0 -s 192.168.69.0/24 \
         -p tcp --dport 443 \
         -j DNAT --to-destination $GATEWAY_IP:443
       
@@ -205,6 +205,7 @@ in {
       # Forgejo's built-in SSH server: key-auth only, git operations only.
       # Preserves source IP so Forgejo logs real client addresses
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
+        -m addrtype --dst-type LOCAL \
         -p tcp --dport 2222 \
         -j DNAT --to-destination $FORGEJO_IP:2222
 
@@ -252,6 +253,7 @@ in {
       # DNAT: Rewrite incoming connections from bastion:4949 → airvpn-usa:1080
       # Preserves source IP so SOCKS proxy can see real client addresses
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
+        -m addrtype --dst-type LOCAL \
         -p tcp --dport 4949 \
         -j DNAT --to-destination $AIRVPN_USA_IP:1080
 
@@ -299,6 +301,7 @@ in {
       # DNAT: Rewrite incoming connections from bastion:5151 → airvpn-sweden:1080
       # Preserves source IP so SOCKS proxy can see real client addresses
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
+        -m addrtype --dst-type LOCAL \
         -p tcp --dport 5151 \
         -j DNAT --to-destination $AIRVPN_SWEDEN_IP:1080
 
@@ -346,6 +349,7 @@ in {
       # DNAT: Rewrite incoming connections from bastion:5252 → airvpn-switzerland:1080
       # Preserves source IP so SOCKS proxy can see real client addresses
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
+        -m addrtype --dst-type LOCAL \
         -p tcp --dport 5252 \
         -j DNAT --to-destination $AIRVPN_SWITZERLAND_IP:1080
 
@@ -393,6 +397,7 @@ in {
       # DNAT: Rewrite incoming connections from bastion:18089 → airvpn-switzerland:46279
       # Preserves source IP so SOCKS proxy can see real client addresses
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
+        -m addrtype --dst-type LOCAL \
         -p tcp --dport 18089 \
         -j DNAT --to-destination $AIRVPN_SWITZERLAND_IP:46279
 
@@ -438,7 +443,7 @@ in {
 
       # TURN/STUN UDP (3478)
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
-        -i enp1s0 -p udp --dport 3478 \
+        -i enp1s0 -s 192.168.69.0/24 -p udp --dport 3478 \
         -j DNAT --to-destination $WEBRTC_IP:3478
 
       ${pkgs.iptables}/bin/iptables -A FORWARD \
@@ -449,7 +454,7 @@ in {
 
       # TURN/STUN TCP (3478)
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
-        -i enp1s0 -p tcp --dport 3478 \
+        -i enp1s0 -s 192.168.69.0/24 -p tcp --dport 3478 \
         -j DNAT --to-destination $WEBRTC_IP:3478
 
       ${pkgs.iptables}/bin/iptables -A FORWARD \
@@ -460,7 +465,7 @@ in {
 
       # TURN TLS TCP (5349)
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
-        -i enp1s0 -p tcp --dport 5349 \
+        -i enp1s0 -s 192.168.69.0/24 -p tcp --dport 5349 \
         -j DNAT --to-destination $WEBRTC_IP:5349
 
       ${pkgs.iptables}/bin/iptables -A FORWARD \
@@ -471,7 +476,7 @@ in {
 
       # TURN DTLS UDP (5349)
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
-        -i enp1s0 -p udp --dport 5349 \
+        -i enp1s0 -s 192.168.69.0/24 -p udp --dport 5349 \
         -j DNAT --to-destination $WEBRTC_IP:5349
 
       ${pkgs.iptables}/bin/iptables -A FORWARD \
@@ -482,7 +487,7 @@ in {
 
       # coturn relay port range (50000-51999)
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
-        -i enp1s0 -p udp --dport 50000:51999 \
+        -i enp1s0 -s 192.168.69.0/24 -p udp --dport 50000:51999 \
         -j DNAT --to-destination $WEBRTC_IP
 
       ${pkgs.iptables}/bin/iptables -A FORWARD \
@@ -520,7 +525,7 @@ in {
 
       # LiveKit ICE TCP (7881)
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
-        -i enp1s0 \
+        -i enp1s0 -s 192.168.69.0/24 \
         -p tcp --dport 7881 \
         -j DNAT --to-destination $WEBRTC_IP:7881
 
@@ -532,7 +537,7 @@ in {
 
       # LiveKit RTP media UDP (52000-53999)
       ${pkgs.iptables}/bin/iptables -t nat -A PREROUTING \
-        -i enp1s0 \
+        -i enp1s0 -s 192.168.69.0/24 \
         -p udp --dport 52000:53999 \
         -j DNAT --to-destination $WEBRTC_IP
 
