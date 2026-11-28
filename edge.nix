@@ -16,7 +16,7 @@ in
   #   still reach the house directly.
   # live: the cutover. Not wired to anything yet; see the checklist below.
   enable = true;
-  live = false;
+  live = true;
 
   # Rollout checklist (keep up to date; the plan was agreed 2026-11-25).
   # tests/edge-relay.nix runs the whole path in VMs; run it after any change.
@@ -45,15 +45,17 @@ in
   #         answers for the domains (Merlin: /jffs/configs/dnsmasq.conf.add,
   #         address=/<domain>/192.168.69.59) -- optional.
   #  3. [x] Cutover built behind `live` (tests/edge-relay.nix):
-  #         - porkbun-ddns publishes relay.publicIp;
-  #         - coturn's external-ip and LiveKit's --node-ip = relay.publicIp;
+  #         - porkbun-ddns publishes the address relay.hostname resolves to;
+  #         - coturn advertises relay.hostname's address (watcher restarts it
+  #           and LiveKit when that changes); LiveKit finds it over STUN;
   #         - egress VMs (webrtc, forgejo, fluxer, nextcloud) go out via the
   #           relay; their LAN, VM and tailnet traffic stays local;
   #         - the relay DNATs edge.forwards (git SSH, Monero, coturn, LiveKit)
   #           with client addresses intact.
-  #         Still to check by hand: Nextcloud Talk's TURN server
-  #         (occ talk:turn:list) is turn.gaybottoms.org.
-  #  4. [ ] live = true; deploy bastion, then wheatley. DDNS flips the apex
+  #         Checked: Nextcloud Talk uses turn.bspwr.com:3478 and
+  #         stun.bspwr.com:3478 (wildcard record, so they follow DDNS).
+  #  4. [~] live = true (committed 2026-11-28); deploy bastion (+ microvm -uR
+  #         gateway, webrtc), then wheatley. DDNS flips the apex
   #         and wildcard records within a minute. Then check that no served
   #         name still resolves to the house (explicit records at Porkbun
   #         wouldn't follow the wildcard), and that a call works.
@@ -75,7 +77,10 @@ in
   # these plus tunnel.relay.publicKey.
   relay = {
     host = "wheatley";
-    publicIp = "199.195.253.35";
+    # Looked up at runtime wherever the relay's address is needed (the
+    # tunnel endpoint, DDNS, coturn), so a new VPS address needs only a DNS
+    # change. Resolves through the whimsical.cloud wildcard today.
+    hostname = "relay.whimsical.cloud";
     uplink = "ens3"; # the relay's internet-facing interface
   };
 

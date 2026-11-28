@@ -24,7 +24,7 @@ let
     enable = true;
     inherit live;
     domains = [ "test.example" ];
-    relay = { host = "relay"; publicIp = "203.0.113.1"; uplink = "eth1"; };
+    relay = { host = "relay"; hostname = "relay.test"; uplink = "eth1"; };
     tunnel = {
       relay.publicKey = lib.removeSuffix "\n" (builtins.readFile "${keys}/relay.pub");
       home.publicKey = lib.removeSuffix "\n" (builtins.readFile "${keys}/home.pub");
@@ -127,6 +127,8 @@ pkgs.testers.runNixOSTest {
       networking.interfaces.eth2.ipv4.addresses = [{ address = "10.0.0.254"; prefixLength = 20; }];
       networking.defaultGateway = { address = "198.51.100.1"; interface = "eth1"; };
       networking.firewall.checkReversePath = "loose";
+      # The tunnel endpoint is a name (edge.relay.hostname).
+      networking.hosts."203.0.113.1" = [ "relay.test" ];
       boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
       environment.systemPackages = [ pkgs.wireguard-tools pkgs.iproute2 ];
       # The parts of bastion/networking.nix that matter here: VMs masqueraded
@@ -197,6 +199,11 @@ pkgs.testers.runNixOSTest {
     with subtest("tunnel handshake"):
         home.wait_until_succeeds("ping -c1 -W1 ${edge.tunnel.relay.ip}", timeout=60)
         home.succeed("wg show wg-edge latest-handshakes | awk '{exit !($2 > 0)}'")
+
+    with subtest("the endpoint refresh follows the relay's name"):
+        home.succeed("wg set wg-edge peer $(wg show wg-edge peers) endpoint 192.0.2.99:41820")
+        home.succeed("systemctl start edge-endpoint-refresh.service")
+        home.succeed("wg show wg-edge endpoints | grep -q 203.0.113.1:41820")
 
     with subtest("relayed HTTPS carries the visitor's address to the gateway"):
         out = client.succeed("curl -sk --resolve test.example:443:203.0.113.1 https://test.example/")
