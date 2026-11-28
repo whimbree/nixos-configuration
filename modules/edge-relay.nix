@@ -38,7 +38,11 @@ in
         # The home end and every VM behind it: relayed HTTPS to the gateway,
         # forwarded ports, and (once live) the VMs' outbound traffic.
         AllowedIPs = [ "${tunnel.home.ip}/32" edge.vmSubnet ];
-      }];
+      }] ++ lib.optional (tunnel.initrd.publicKey != null) {
+        # bastion's initrd (remote unlock): its own address only.
+        PublicKey = tunnel.initrd.publicKey;
+        AllowedIPs = [ "${tunnel.initrd.ip}/32" ];
+      };
     };
 
     systemd.network.networks."20-${tunnel.interface}" = {
@@ -48,7 +52,11 @@ in
         Destination = edge.vmSubnet;
         PreferredSource = tunnel.relay.ip;
         Scope = "link";
-      }];
+      }] ++ lib.optional (tunnel.initrd.publicKey != null) {
+        Destination = "${tunnel.initrd.ip}/32";
+        PreferredSource = tunnel.relay.ip;
+        Scope = "link";
+      };
     };
 
     networking.firewall.allowedUDPPorts = [ tunnel.port ];

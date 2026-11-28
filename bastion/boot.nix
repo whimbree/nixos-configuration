@@ -103,6 +103,8 @@
     matchConfig.Name = "enp1s0";
     address = [ "192.168.69.59/24" ];
     gateway = [ "192.168.69.1" ];
+    # For names the initrd looks up (the relay, for remote unlock: edge.nix).
+    dns = [ "1.1.1.1" "9.9.9.9" ];
     linkConfig.RequiredForOnline = "routable";
   };
 }
