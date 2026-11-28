@@ -820,10 +820,26 @@ in {
         useACMEHost = "bspwr.com";
         forceSSL = true;
         locations."/robots.txt" = restrictiveRobotsTxt;
+        # The web UI polls this every few seconds for ~3.5 MB; logging each
+        # poll filled /var/log (7.8G) by 2026-10-21.
+        locations."/api/v0/transfers/" = {
+          proxyPass = "http://10.0.1.4:5030";
+          extraConfig = ''
+            access_log off;
+            proxy_buffering off;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+          '';
+        };
         locations."/" = {
           proxyPass = "http://10.0.1.4:5030";
           proxyWebsockets = true;
           extraConfig = ''
+            # Big JSON answers to the web UI's polling: stream them instead of
+            # spilling each to a temp file (and a warning in error.log).
+            proxy_buffering off;
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -1000,6 +1016,17 @@ in {
       BIND = ":9016";
       REDIRECT_DOMAINS = "liquid.bspwr.com";
     };
+  };
+
+  # nginx logs: the NixOS default (weekly, newest rotation left uncompressed)
+  # let /var/log (7.8G) fill up by 2026-10-21. Rotate daily or past 200M
+  # (logrotate runs hourly), compress right away, keep two weeks.
+  services.logrotate.settings.nginx = {
+    frequency = "daily";
+    maxsize = "200M";
+    rotate = 14;
+    compress = true;
+    delaycompress = false;
   };
 
   # Dynamic DNS updater service
