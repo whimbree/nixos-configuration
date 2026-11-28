@@ -96,6 +96,14 @@ let
   };
   hostEndpoints = [
     (mkHostPing "bastion")
+    # The workstation, which also pulls bastion's backups to lake. Alert
+    # after 10 minutes (30 checks) so a reboot doesn't page.
+    # By address: in headscale the name "megakill" still belongs to an old,
+    # offline node; the current one registered as megakill-<suffix>.
+    ((mkHostPing "megakill") // {
+      url = "icmp://100.64.0.10";
+      alerts = [{ type = "ntfy"; failure-threshold = 30; }];
+    })
   ];
 in {
   # ntfy publish token, decrypted from secrets/wheatley.yaml at activation and
