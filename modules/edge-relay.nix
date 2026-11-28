@@ -73,6 +73,19 @@ in
       iptables -t nat -D PREROUTING -i ${relay.uplink} -j edge-dnat 2>/dev/null || true
       iptables -t nat -I PREROUTING -i ${relay.uplink} -j edge-dnat
 
+      # The same for this host's own connections to its public address
+      # (gatus checking the forwarded ports). Not for loopback, tailnet,
+      # tunnel or container addresses: those stay local.
+      iptables -t nat -N edge-dnat-local 2>/dev/null || iptables -t nat -F edge-dnat-local
+      iptables -t nat -A edge-dnat-local -d 127.0.0.0/8 -j RETURN
+      iptables -t nat -A edge-dnat-local -d 100.64.0.0/10 -j RETURN
+      iptables -t nat -A edge-dnat-local -d 10.0.0.0/8 -j RETURN
+      iptables -t nat -A edge-dnat-local -d 172.16.0.0/12 -j RETURN
+      iptables -t nat -A edge-dnat-local -d 192.168.0.0/16 -j RETURN
+      iptables -t nat -A edge-dnat-local -j edge-dnat
+      iptables -t nat -D OUTPUT -m addrtype --dst-type LOCAL -j edge-dnat-local 2>/dev/null || true
+      iptables -t nat -I OUTPUT -m addrtype --dst-type LOCAL -j edge-dnat-local
+
       iptables -t nat -N edge-snat 2>/dev/null || iptables -t nat -F edge-snat
       iptables -t nat -A edge-snat -s ${edge.vmSubnet} -o ${relay.uplink} -j MASQUERADE
       iptables -t nat -D POSTROUTING -j edge-snat 2>/dev/null || true
@@ -90,6 +103,7 @@ in
       iptables -I FORWARD -j edge-forward
     '';
     networking.firewall.extraStopCommands = ''
+      iptables -t nat -D OUTPUT -m addrtype --dst-type LOCAL -j edge-dnat-local 2>/dev/null || true
       iptables -t nat -D PREROUTING -i ${relay.uplink} -j edge-dnat 2>/dev/null || true
       iptables -t nat -D POSTROUTING -j edge-snat 2>/dev/null || true
       iptables -D FORWARD -j edge-forward 2>/dev/null || true

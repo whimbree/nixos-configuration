@@ -80,7 +80,7 @@ let
     {
       name = "git-ssh";
       group = "bastion";
-      url = "tcp://git.bspwr.com:2222";
+      url = "tcp://git.bspwr.com:22"; # git@git.bspwr.com, through the relay
       inherit interval;
       client.dns-resolver = "tcp://1.1.1.1:53";
       conditions = [ "[CONNECTED] == true" ];
