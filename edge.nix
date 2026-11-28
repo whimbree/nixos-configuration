@@ -21,7 +21,14 @@ in
   # Rollout checklist (keep up to date; the plan was agreed 2026-11-25).
   # tests/edge-relay.nix runs the whole path in VMs; run it after any change.
   #  0. [x] Flags, both off; the staged work committed inert.
-  #  1. [~] enable = true (committed); deploy:
+  #  1. [x] enable = true, deployed and checked 2026-11-28: tunnel up (12 ms),
+  #         all 25 sites answer the same through the relay as direct, coturn
+  #         STUN through the relay sees the client's real address, Monero
+  #         RPC through the relay, tailnet names resolve to bastion. Found
+  #         broken before the relay, still to fix: forgejo's git SSH (2222)
+  #         doesn't answer even from bastion; coturn's TLS listener (5349) is
+  #         down in the webrtc VM.
+  #         How it was deployed:
   #         a. On wheatley, in /services/headscale/config/config.yaml (not in
   #            Nix): derp.server.stun_listen_addr: "0.0.0.0:3479" and
   #            dns.extra_records_path: /etc/headscale/extra-records.json.
