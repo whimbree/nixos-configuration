@@ -28,6 +28,7 @@ let
     tunnel = {
       relay.publicKey = lib.removeSuffix "\n" (builtins.readFile "${keys}/relay.pub");
       home.publicKey = lib.removeSuffix "\n" (builtins.readFile "${keys}/home.pub");
+      initrd.publicKey = null; # covered by tests/edge-initrd-unlock.nix
     };
     gateway = { ip = "10.0.0.1"; interface = "eth2"; };
     routing.uplink = "eth1";
@@ -230,6 +231,10 @@ pkgs.testers.runNixOSTest {
     with subtest("the house path still works alongside"):
         out = client.succeed("socat -T5 - TCP:198.51.100.2:2222 </dev/null").strip()
         assert out == "203.0.113.10", out
+
+    with subtest("the relay's own connections to its public address are forwarded too"):
+        out = relay.succeed("socat -T5 - TCP:203.0.113.1:2222,connect-timeout=3 </dev/null").strip()
+        assert out == "203.0.113.1", out
 
     with subtest("the relay reaches nothing else at home"):
         relay.fail("socat -T3 - TCP:10.0.1.5:9999,connect-timeout=3 </dev/null")
