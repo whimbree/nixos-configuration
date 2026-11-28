@@ -1,9 +1,22 @@
 # Home end of the public edge tunnel (see ../edge.nix). Bastion dials out, so no
-# inbound port is needed at the house, and lets the relay reach only the gateway
-# VM's PROXY protocol listener.
-{ config, lib, edge, ... }:
+# inbound port is needed at the house.
+#
+# What the relay may reach through the tunnel: the gateway VM's PROXY protocol
+# listener (relayed HTTPS), and the VM ports in edge.forwards (DNATed on the
+# relay, so the packets still carry the client's address). Replies to those
+# connections must go back into the tunnel, not out of the house: connections
+# that arrive on the tunnel get a connection mark, and marked packets use a
+# routing table whose default route is the tunnel. Connections that arrived
+# through the house get their own mark and stay on the main table, so both
+# paths work side by side until the router's forwards are removed.
+#
+# Once edge.live is on, the VMs in edge.egress also send their own outbound
+# internet traffic through the tunnel; the relay masquerades it.
+{ config, lib, pkgs, edge, ... }:
 let
-  inherit (edge) gateway relay tunnel;
+  inherit (edge) gateway relay tunnel routing;
+  ipt = "${pkgs.iptables}/bin/iptables";
+  markMask = "0xff";
 in
 {
   config = lib.mkIf edge.enable {
@@ -23,8 +36,11 @@ in
       wireguardPeers = [{
         PublicKey = tunnel.relay.publicKey;
         Endpoint = "${relay.publicIp}:${toString tunnel.port}";
-        # Only the relay itself: HTTPS arrives proxied, not routed.
-        AllowedIPs = [ "${tunnel.relay.ip}/32" ];
+        # Any source: forwarded connections carry the client's address, and
+        # replies to the VMs' outbound traffic come from anywhere. networkd
+        # adds no routes for AllowedIPs (no RouteTable=), so this routes
+        # nothing by itself; the policy rules below decide what goes in.
+        AllowedIPs = [ "0.0.0.0/0" ];
         PersistentKeepalive = 25;
       }];
     };
@@ -33,25 +49,74 @@ in
       matchConfig.Name = tunnel.interface;
       address = [ "${tunnel.home.ip}/${toString tunnel.prefixLength}" ];
       networkConfig.IPv4Forwarding = true;
+      routes = [{
+        Destination = "0.0.0.0/0";
+        Table = routing.table;
+        Scope = "link";
+      }];
+      routingPolicyRules = [
+        # Replies on connections that came in through the house: main table.
+        { FirewallMark = "${routing.homeMark}/${markMask}"; Table = "main"; Priority = 99; }
+        # Replies on connections that came in through the tunnel.
+        { FirewallMark = "${routing.mark}/${markMask}"; Table = routing.table; Priority = 100; }
+      ] ++ lib.optionals edge.live (lib.concatMap (ip: [
+        # Egress VMs: tailnet routes (tailscale's table 52), then local routes
+        # (main without its default route), then the tunnel.
+        { From = "${ip}/32"; Table = 52; Priority = 101; }
+        { From = "${ip}/32"; Table = "main"; SuppressPrefixLength = 0; Priority = 102; }
+        { From = "${ip}/32"; Table = routing.table; Priority = 103; }
+      ]) edge.egress);
     };
 
-    # mkAfter: networking.nix flushes FORWARD and builds it with -I, so the last
-    # insert is evaluated first. This must precede its broader ACCEPTs and the
-    # interface-agnostic ones added by the forward-* services.
+    # mkAfter: networking.nix flushes FORWARD and the nat chains and builds
+    # FORWARD with -I, so the last insert is evaluated first. These must
+    # precede its broader rules and the forward-* services' DNATs.
     networking.firewall.extraCommands = lib.mkAfter ''
-      iptables -N edge-forward 2>/dev/null || iptables -F edge-forward
-      iptables -A edge-forward -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-      iptables -A edge-forward -s ${tunnel.relay.ip} -d ${gateway.ip} -o ${gateway.interface} -p tcp --dport ${toString gateway.proxyPort} -j ACCEPT
-      iptables -A edge-forward -j DROP
-      iptables -I FORWARD -i ${tunnel.interface} -j edge-forward
+      # Mark each new connection by where it came in, and restore the mark on
+      # its other packets so the policy rules route replies back the same
+      # way. Not on packets arriving from the tunnel: those go forward to the
+      # VMs by the main table, and the tunnel table would send them back.
+      ${ipt} -t mangle -N edge-mark 2>/dev/null || ${ipt} -t mangle -F edge-mark
+      ${ipt} -t mangle -A edge-mark -i ${tunnel.interface} -m conntrack --ctstate NEW -j CONNMARK --set-xmark ${routing.mark}/${markMask}
+      ${ipt} -t mangle -A edge-mark -i ${routing.uplink} -m conntrack --ctstate NEW -j CONNMARK --set-xmark ${routing.homeMark}/${markMask}
+      ${ipt} -t mangle -A edge-mark ! -i ${tunnel.interface} -j CONNMARK --restore-mark --nfmask ${markMask} --ctmask ${markMask}
+      ${ipt} -t mangle -D PREROUTING -j edge-mark 2>/dev/null || true
+      ${ipt} -t mangle -I PREROUTING -j edge-mark
+
+      # What the relay may reach.
+      ${ipt} -N edge-forward 2>/dev/null || ${ipt} -F edge-forward
+      ${ipt} -A edge-forward -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+      ${ipt} -A edge-forward -s ${tunnel.relay.ip} -d ${gateway.ip} -o ${gateway.interface} -p tcp --dport ${toString gateway.proxyPort} -j ACCEPT
+      ${lib.concatMapStrings (f: ''
+        ${ipt} -A edge-forward -d ${f.ip} -p ${f.proto} --dport ${if f.to != null then f.to else f.port} -j ACCEPT
+      '') edge.forwards}
+      ${ipt} -A edge-forward -j DROP
+      ${ipt} -I FORWARD -i ${tunnel.interface} -j edge-forward
+
+      ${lib.optionalString edge.live ''
+        # Egress VMs out through the tunnel (replies come back ESTABLISHED).
+        ${lib.concatMapStrings (ip: ''
+          ${ipt} -I FORWARD -s ${ip} -o ${tunnel.interface} -j ACCEPT
+        '') edge.egress}
+      ''}
 
       # The relay gets no access to bastion itself beyond ping.
-      iptables -N edge-input 2>/dev/null || iptables -F edge-input
-      iptables -A edge-input -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-      iptables -A edge-input -p icmp --icmp-type echo-request -j ACCEPT
-      iptables -A edge-input -j DROP
-      iptables -D INPUT -i ${tunnel.interface} -j edge-input 2>/dev/null || true
-      iptables -I INPUT -i ${tunnel.interface} -j edge-input
+      ${ipt} -N edge-input 2>/dev/null || ${ipt} -F edge-input
+      ${ipt} -A edge-input -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+      ${ipt} -A edge-input -p icmp --icmp-type echo-request -j ACCEPT
+      ${ipt} -A edge-input -j DROP
+      ${ipt} -D INPUT -i ${tunnel.interface} -j edge-input 2>/dev/null || true
+      ${ipt} -I INPUT -i ${tunnel.interface} -j edge-input
+
+      # Tailnet devices reach the sites directly: headscale's extra_records
+      # (wheatley) point the served names at bastion's tailnet address, and
+      # this hands 80/443 arriving there to the gateway's plain listeners.
+      ${ipt} -t nat -A PREROUTING -i tailscale0 -p tcp -m multiport --dports 80,443 -j DNAT --to-destination ${gateway.ip}
+      ${ipt} -I FORWARD -i tailscale0 -d ${gateway.ip} -o ${gateway.interface} -p tcp -m multiport --dports 80,443 -j ACCEPT
+    '';
+    networking.firewall.extraStopCommands = ''
+      ${ipt} -t mangle -D PREROUTING -j edge-mark 2>/dev/null || true
+      ${ipt} -D INPUT -i ${tunnel.interface} -j edge-input 2>/dev/null || true
     '';
   };
 }

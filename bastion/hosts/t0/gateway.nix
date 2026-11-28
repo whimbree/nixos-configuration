@@ -1025,7 +1025,12 @@ in {
         { echo "Failed to fetch public IP" >&2; return 1; }
       }
 
-      CURRENT_IP=$(get_public_ip)
+      ${if edge.live then ''
+        # edge.live: publish the relay, never the house (edge.nix).
+        CURRENT_IP=${edge.relay.publicIp}
+      '' else ''
+        CURRENT_IP=$(get_public_ip)
+      ''}
 
       if [[ ! "$CURRENT_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         echo "Invalid IP address: $CURRENT_IP" >&2
