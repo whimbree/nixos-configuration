@@ -35,7 +35,9 @@ in
         config.sops.secrets."wg-edge-private-key".path;
       wireguardPeers = [{
         PublicKey = tunnel.relay.publicKey;
-        Endpoint = "${relay.publicIp}:${toString tunnel.port}";
+        # A name: networkd resolves it when it sets up the tunnel, and
+        # edge-endpoint-refresh follows later changes.
+        Endpoint = "${relay.hostname}:${toString tunnel.port}";
         # Any source: forwarded connections carry the client's address, and
         # replies to the VMs' outbound traffic come from anywhere. networkd
         # adds no routes for AllowedIPs (no RouteTable=), so this routes
@@ -114,6 +116,29 @@ in
       ${ipt} -t nat -A PREROUTING -i tailscale0 -p tcp -m multiport --dports 80,443 -j DNAT --to-destination ${gateway.ip}
       ${ipt} -I FORWARD -i tailscale0 -d ${gateway.ip} -o ${gateway.interface} -p tcp -m multiport --dports 80,443 -j ACCEPT
     '';
+    # WireGuard keeps the address it resolved at setup; if the relay moves
+    # (new VPS, new IP), point the tunnel at the new address.
+    systemd.services.edge-endpoint-refresh = {
+      description = "Point wg-edge at the relay's current address";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      path = [ pkgs.wireguard-tools pkgs.getent pkgs.gawk ];
+      serviceConfig.Type = "oneshot";
+      script = ''
+        want=$(getent ahostsv4 ${relay.hostname} | awk 'NR == 1 { print $1 }')
+        [ -n "$want" ] || { echo "cannot resolve ${relay.hostname}"; exit 0; }
+        have=$(wg show ${tunnel.interface} endpoints | awk '{ sub(/:[0-9]+$/, "", $2); print $2 }')
+        if [ "$want" != "$have" ]; then
+          echo "relay moved: $have -> $want"
+          wg set ${tunnel.interface} peer ${tunnel.relay.publicKey} endpoint "$want:${toString tunnel.port}"
+        fi
+      '';
+    };
+    systemd.timers.edge-endpoint-refresh = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnBootSec = "2min"; OnUnitActiveSec = "5min"; };
+    };
+
     networking.firewall.extraStopCommands = ''
       ${ipt} -t mangle -D PREROUTING -j edge-mark 2>/dev/null || true
       ${ipt} -D INPUT -i ${tunnel.interface} -j edge-input 2>/dev/null || true

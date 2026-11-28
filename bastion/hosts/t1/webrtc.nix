@@ -9,6 +9,10 @@ let
   };
 
   livekitVersion = "v1.9.11";
+  # The public address coturn advertises (see coturn.preStart below).
+  publicIpLookup = if edge.live
+    then "${pkgs.dnsutils}/bin/dig +short ${edge.relay.hostname} A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]'"
+    else "${pkgs.dnsutils}/bin/dig +short myip.opendns.com @resolver1.opendns.com 2>/dev/null | ${pkgs.coreutils}/bin/tr -d '[:space:]'";
 in {
   microvm = {
     mem = 1024;
@@ -135,17 +139,23 @@ in {
     wants = [ "acme-gaybottoms.org.service" ];
   };
   # The address coturn hands to clients as its relay address. With edge.live
-  # it's the relay's; looking it up would publish the house to every caller.
-  systemd.services.coturn.preStart = lib.mkAfter (if edge.live then ''
-    echo "external-ip=${edge.relay.publicIp}" >> /run/coturn/turnserver.cfg
-  '' else ''
-    IP=$(${pkgs.dnsutils}/bin/dig +short myip.opendns.com @resolver1.opendns.com 2>/dev/null | ${pkgs.coreutils}/bin/tr -d '[:space:]')
+  # it's the relay's, looked up from its name, so the house is never
+  # published to callers. Without edge.live, the house's public address.
+  systemd.services.coturn.preStart = lib.mkAfter ''
+    IP=$(${publicIpLookup})
     if [[ -n "$IP" ]]; then
       echo "external-ip=$IP" >> /run/coturn/turnserver.cfg
+    ${lib.optionalString edge.live ''
+      else
+        echo "cannot resolve ${edge.relay.hostname}; not starting with no relay address" >&2
+        exit 1
+    ''}
     fi
-  '');
+  '';
 
   # LiveKit server (host networking to avoid double-NAT for UDP media traffic)
+  # With edge.live its use_external_ip STUN lookup goes out through the relay
+  # and finds the relay's address.
   virtualisation.oci-containers = {
     backend = "podman";
     containers = {
@@ -154,10 +164,7 @@ in {
         image = "docker.io/livekit/livekit-server:${livekitVersion}";
         volumes =
           [ "/fluxer-config/livekit.yaml:/etc/livekit/livekit.yaml:ro" ];
-        # With edge.live, advertise the relay as the media address instead of
-        # letting use_external_ip discover it over STUN.
-        cmd = [ "--config" "/etc/livekit/livekit.yaml" ]
-          ++ lib.optionals edge.live [ "--node-ip" edge.relay.publicIp ];
+        cmd = [ "--config" "/etc/livekit/livekit.yaml" ];
         # ports = [
         #   "0.0.0.0:7880:7880"
         #   "0.0.0.0:7881:7881/tcp"
@@ -168,7 +175,9 @@ in {
     };
   };
 
-  # Restart coturn when external IP changes
+  # Restart coturn (and, with edge.live, LiveKit, which learns its address
+  # only at startup) when the public address changes: the house's dynamic
+  # IP, or the relay's if it moves.
   systemd.services.coturn-ip-watcher = {
     description = "Restart coturn if external IP changes";
     after = [ "network-online.target" "coturn.service" ];
@@ -177,7 +186,7 @@ in {
     script = ''
       set -euo pipefail
 
-      IP=$(${pkgs.dnsutils}/bin/dig +short myip.opendns.com @resolver1.opendns.com 2>/dev/null | ${pkgs.coreutils}/bin/tr -d '[:space:]') || true
+      IP=$(${publicIpLookup}) || true
 
       if [[ ! "$IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         echo "Could not determine public IP" >&2
@@ -189,14 +198,14 @@ in {
       if [[ "$IP" != "$CURRENT" ]]; then
         echo "IP changed ($CURRENT -> $IP), restarting coturn"
         ${pkgs.systemd}/bin/systemctl restart coturn.service
+        ${lib.optionalString edge.live "${pkgs.systemd}/bin/systemctl restart podman-livekit.service"}
       fi
     '';
   };
 
   systemd.timers.coturn-ip-watcher = {
     description = "Check for external IP changes";
-    # With edge.live the address is fixed (the relay's).
-    wantedBy = lib.mkIf (!edge.live) [ "timers.target" ];
+    wantedBy = [ "timers.target" ];
     timerConfig = {
       OnBootSec = "30s";
       OnUnitInactiveSec = "30s";
