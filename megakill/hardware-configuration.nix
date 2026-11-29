@@ -53,12 +53,16 @@
     device = "/dev/nvme0n1p2";
     fsType = "vfat";
     neededForBoot = true;
+    # Root only: the initrd and its secrets (SSH host key, unlock keys) live
+    # here, and vfat defaults to world-readable.
+    options = [ "fmask=0077" "dmask=0077" ];
   };
 
   fileSystems."/boot/efi" = {
     device = "/dev/nvme0n1p1";
     fsType = "vfat";
     neededForBoot = true;
+    options = [ "fmask=0077" "dmask=0077" ]; # as /boot
   };
 
   fileSystems."/lake/data" = {
