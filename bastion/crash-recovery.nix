@@ -2,8 +2,9 @@
 # Reboot instead of staying hung or half-working, and keep evidence of why.
 #
 # A reboot still stops at the cryptkey prompt (SSH unlock in the initrd), so
-# this turns a hang into "waiting for the passphrase", not into a recovery on
-# its own. wheatley's host-watch alerts when bastion stops answering.
+# this turns a hang into "waiting for the passphrase" (unlockable remotely
+# through wheatley), not into a recovery on its own. gatus on wheatley alerts
+# when bastion stops answering.
 {
   # The chipset's SP5100 TCO watchdog: systemd pets it, and if the kernel or
   # PID 1 stops for a minute, the hardware resets the machine.
@@ -15,6 +16,12 @@
   # can't be trusted to keep the VMs' data safe.
   boot.kernelParams = [ "panic=30" ];
   boot.kernel.sysctl."kernel.panic_on_oops" = 1;
+
+  # A stalled kernel (RCU stall, soft lockup) panics too, so it leaves its
+  # report in pstore before the reboot. Without this, the freezes of
+  # 2026-11-29 ran until the watchdog cut in and left no trace.
+  boot.kernel.sysctl."kernel.panic_on_rcu_stall" = 1;
+  boot.kernel.sysctl."kernel.softlockup_panic" = 1;
 
   # Panic and oops logs the kernel saved in EFI variables (efi_pstore) are
   # moved into the journal on the next boot, which survives reboots

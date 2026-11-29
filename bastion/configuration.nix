@@ -9,6 +9,7 @@
     ./recovery-notes.nix
     ./deploy-wheatley.nix
     ./crash-recovery.nix
+    ./build-limits.nix
     ./memory.nix
     ./persist.nix
     ./nas.nix
