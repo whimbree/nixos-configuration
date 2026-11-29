@@ -1,4 +1,4 @@
-{ lib, pkgs, vmName, mkVMNetworking, ... }:
+{ lib, pkgs, vmName, mkVMNetworking, inputs, ... }:
 let
   vmLib = import ../../lib/vm-lib.nix { inherit lib; };
   vmConfig = vmLib.getAllVMs.${vmName};
@@ -9,11 +9,9 @@ let
     vmIndex = vmConfig.index;
   };
 
-  # Version pinning - change these to update
-  blogVersion = "latest";
-
-  # Set to true to enable auto-updates
-  enableAutoUpdate = true;
+  # The site, built from the blog flake input. A new post goes live with
+  #   nix flake update blog   (commit, push)   then   microvm -uR blog
+  site = pkgs.callPackage ./blog-site.nix { src = inputs.blog; };
 in {
   microvm = {
     # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix),
@@ -22,55 +20,22 @@ in {
     mem = 1024;
     shares = [ ];
     vcpu = 2;
-
-    volumes = [{
-      image = "containers-cache.img";
-      mountPoint = "/var/lib/containers";
-      size = 1024 * 2; # 2GB cache
-      fsType = "ext4";
-      autoCreate = true;
-    }];
   };
 
   networking.hostName = vmConfig.hostname;
   microvm.interfaces = networking.interfaces;
   systemd.network.networks."10-eth" = networking.networkConfig;
 
-  virtualisation = {
-    containers.enable = true;
-    podman = {
-      enable = true;
-      dockerCompat = true;
-      defaultNetwork.settings.dns_enabled = true;
+  # Static files served by nginx itself; TLS ends at the gateway.
+  services.nginx = {
+    enable = true;
+    recommendedOptimisation = true;
+    recommendedGzipSettings = true;
+    virtualHosts."blog.bspwr.com" = {
+      default = true;
+      root = site;
+      extraConfig = "error_page 404 /404.html;";
     };
   };
-
-  homelab.containerAutoUpdate = {
-    enable = enableAutoUpdate;
-    timerConfig = {
-      OnBootSec = "5m";
-      OnUnitActiveSec = "5m";
-    };
-  };
-
-  virtualisation.oci-containers = {
-    backend = "podman";
-    containers = {
-      blog = {
-        autoStart = true;
-        image = "ghcr.io/whimbree/blog:${blogVersion}";
-        ports = [
-          "0.0.0.0:80:80"
-        ];
-        extraOptions = [
-          "--health-cmd=curl --fail localhost:80 || exit 1"
-          "--health-interval=10s"
-          "--health-retries=30"
-          "--health-timeout=10s"
-          "--health-start-period=10s"
-        ] ++ lib.optionals enableAutoUpdate
-          [ "--label=io.containers.autoupdate=registry" ];
-      };
-    };
-  };
+  networking.firewall.allowedTCPPorts = [ 80 ];
 }

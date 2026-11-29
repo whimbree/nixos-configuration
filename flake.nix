@@ -2,6 +2,11 @@
   description = "Whimbree's NixOS Flake";
 
   inputs = {
+    # The blog's source, theme submodule included (bastion/hosts/t1/blog.nix).
+    blog = {
+      url = "git+https://github.com/whimbree/blog?submodules=1";
+      flake = false;
+    };
     # Tracks nixos/nixpkgs-channels unstable branch.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
