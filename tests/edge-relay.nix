@@ -39,7 +39,8 @@ let
       { proto = "udp"; port = "3478"; ip = "10.0.1.5"; to = null; }
       { proto = "udp"; port = "50000:50010"; ip = "10.0.1.5"; to = null; }
     ];
-    egress = [ "10.0.1.5" ];
+    # 10.0.1.4 stands in for the AirVPN VMs.
+    egressExcept = [ "10.0.1.4" ];
   };
 
   # sops-nix stand-in: same option shape, keys from the throwaway set above.
@@ -178,7 +179,11 @@ pkgs.testers.runNixOSTest {
     webrtc = { ... }: {
       imports = [ common ];
       virtualisation.vlans = [ 2 ];
-      networking.interfaces.eth1.ipv4.addresses = [{ address = "10.0.1.5"; prefixLength = 20; }];
+      # 10.0.1.4: a second address, standing in for an AirVPN VM.
+      networking.interfaces.eth1.ipv4.addresses = [
+        { address = "10.0.1.5"; prefixLength = 20; }
+        { address = "10.0.1.4"; prefixLength = 20; }
+      ];
       networking.defaultGateway = { address = "10.0.0.254"; interface = "eth1"; };
       networking.firewall.enable = false;
       environment.systemPackages = [ pkgs.socat pkgs.curl ];
@@ -243,12 +248,16 @@ pkgs.testers.runNixOSTest {
         relay.succeed("ping -c1 -W2 ${edge.tunnel.home.ip}")
         client.fail("socat -T3 - TCP:203.0.113.1:9999,connect-timeout=3 </dev/null")
 
-    with subtest("egress VM's outbound address"):
+    with subtest("a VM's outbound address (on no list: the relay once live)"):
         out = webrtc.succeed("socat -T5 - TCP:203.0.113.10:8000 </dev/null").strip()
         expected = "${if live then "203.0.113.1" else "198.51.100.2"}"
         assert out == expected, f"{out} != {expected}"
 
-    with subtest("egress VM's local traffic stays local"):
+    with subtest("an excepted VM keeps the house address"):
+        out = webrtc.succeed("socat -T5 - TCP:203.0.113.10:8000,bind=10.0.1.4 </dev/null").strip()
+        assert out == "198.51.100.2", out
+
+    with subtest("a VM's local traffic stays local"):
         out = webrtc.succeed("curl -sk --resolve test.example:443:10.0.0.1 https://test.example/")
         assert out == "client=10.0.1.5", out
   '';

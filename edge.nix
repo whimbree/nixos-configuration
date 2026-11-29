@@ -49,8 +49,9 @@ in
   #         - porkbun-ddns publishes the address relay.hostname resolves to;
   #         - coturn advertises relay.hostname's address (watcher restarts it
   #           and LiveKit when that changes); LiveKit finds it over STUN;
-  #         - egress VMs (webrtc, forgejo, fluxer, nextcloud) go out via the
-  #           relay; their LAN, VM and tailnet traffic stays local;
+  #         - VMs go out via the relay (at first only webrtc, forgejo, fluxer
+  #           and nextcloud; all but edge.egressExcept since 2026-11-28);
+  #           their LAN, VM and tailnet traffic stays local;
   #         - the relay DNATs edge.forwards (git SSH, Monero, coturn, LiveKit)
   #           with client addresses intact.
   #         Checked: Nextcloud Talk uses turn.bspwr.com:3478 and
@@ -151,13 +152,20 @@ in
     (on "webrtc" "udp" "52000:53999") # LiveKit media
   ];
 
-  # VMs whose outbound internet traffic leaves through the relay once `live`
-  # is on, so webhooks, federation, link previews and TURN relaying don't
-  # reveal the house. Their LAN, VM and tailnet traffic stays local.
-  egress = map (vm: (vmLib.getVM vm).ip) [ "webrtc" "forgejo" "fluxer" "nextcloud" ];
+  # Once `live` is on, every VM's outbound internet traffic leaves through
+  # the relay, so webhooks, federation, link previews, update checks and
+  # TURN relaying never reveal the house, including from VMs added later.
+  # Their LAN, VM and tailnet traffic stays local. The exceptions keep the
+  # house connection: the AirVPN VMs, whose own VPN already hides it and
+  # whose torrent volume would only load the relay.
+  egressExcept = map (vm: (vmLib.getVM vm).ip) [
+    "airvpn-sweden"
+    "airvpn-switzerland"
+    "airvpn-usa"
+  ];
 
   # Policy routing on bastion: connections that arrived through the tunnel,
-  # and egress VMs' traffic, use this table (default route: the tunnel).
+  # and the VMs' outbound traffic, use this table (default route: the tunnel).
   routing = {
     table = 2045;
     mark = "0x2e"; # connection mark, low byte only (mask 0xff)

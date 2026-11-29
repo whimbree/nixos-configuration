@@ -10,8 +10,8 @@
 # through the house get their own mark and stay on the main table, so both
 # paths work side by side until the router's forwards are removed.
 #
-# Once edge.live is on, the VMs in edge.egress also send their own outbound
-# internet traffic through the tunnel; the relay masquerades it.
+# Once edge.live is on, the VMs (all but edge.egressExcept) also send their
+# own outbound internet traffic through the tunnel; the relay masquerades it.
 { config, lib, pkgs, edge, ... }:
 let
   inherit (edge) gateway relay tunnel routing;
@@ -63,13 +63,16 @@ in
         { FirewallMark = "${routing.homeMark}/${markMask}"; Table = "main"; Priority = 99; }
         # Replies on connections that came in through the tunnel.
         { FirewallMark = "${routing.mark}/${markMask}"; Table = routing.table; Priority = 100; }
-      ] ++ lib.optionals edge.live (lib.concatMap (ip: [
-        # Egress VMs: tailnet routes (tailscale's table 52), then local routes
-        # (main without its default route), then the tunnel.
-        { From = "${ip}/32"; Table = 52; Priority = 101; }
-        { From = "${ip}/32"; Table = "main"; SuppressPrefixLength = 0; Priority = 102; }
-        { From = "${ip}/32"; Table = routing.table; Priority = 103; }
-      ]) edge.egress);
+      ] ++ lib.optionals edge.live (
+        # VMs that keep the house connection: the main table, as before.
+        map (ip: { From = "${ip}/32"; Table = "main"; Priority = 101; }) edge.egressExcept
+        ++ [
+          # Every other VM: tailnet routes (tailscale's table 52), then local
+          # routes (main without its default route), then the tunnel.
+          { From = edge.vmSubnet; Table = 52; Priority = 102; }
+          { From = edge.vmSubnet; Table = "main"; SuppressPrefixLength = 0; Priority = 103; }
+          { From = edge.vmSubnet; Table = routing.table; Priority = 104; }
+        ]);
     };
 
     # mkAfter: networking.nix flushes FORWARD and the nat chains and builds
@@ -98,10 +101,12 @@ in
       ${ipt} -I FORWARD -i ${tunnel.interface} -j edge-forward
 
       ${lib.optionalString edge.live ''
-        # Egress VMs out through the tunnel (replies come back ESTABLISHED).
+        # VMs out through the tunnel (replies come back ESTABLISHED). The
+        # exceptions never route there; refuse them anyway.
+        ${ipt} -I FORWARD -s ${edge.vmSubnet} -o ${tunnel.interface} -j ACCEPT
         ${lib.concatMapStrings (ip: ''
-          ${ipt} -I FORWARD -s ${ip} -o ${tunnel.interface} -j ACCEPT
-        '') edge.egress}
+          ${ipt} -I FORWARD -s ${ip} -o ${tunnel.interface} -j DROP
+        '') edge.egressExcept}
       ''}
 
       # The relay gets no access to bastion itself beyond ping.

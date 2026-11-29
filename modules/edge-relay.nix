@@ -63,7 +63,7 @@ in
 
     # Public non-HTTPS ports go straight to their VMs (edge.forwards), with
     # the client's address intact; bastion routes the replies back to us.
-    # The VMs' own outbound traffic (edge.egress, once live) leaves with our
+    # The VMs' own outbound traffic (once live) leaves with our
     # address. Own chains, so a firewall reload replaces them cleanly.
     networking.firewall.extraCommands = ''
       iptables -t nat -N edge-dnat 2>/dev/null || iptables -t nat -F edge-dnat
