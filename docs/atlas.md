@@ -50,21 +50,51 @@ The key is used only on the first boot. Delete it afterwards (step 5).
 
 ## 3. Install
 
-From /etc/nixos on megakill, which builds the system itself:
+1 GB of RAM is too little for nixos-anywhere's usual route, which first
+replaces the running Linux with an installer held in RAM (kexec): it runs
+out of memory. Instead, boot the provider's NixOS ISO (BuyVM: Stallion, ISO
+library, then boot from CD), set a root password in its console
+(`sudo passwd root`), and install onto it, skipping kexec.
 
-    nix run github:nix-community/nixos-anywhere -- \
+The disk is encrypted like wheatley's (atlas/disko.nix). Put the passphrase in
+a file only you can read, for the install only:
+
+    (umask 077; read -rs -p 'atlas disk passphrase: ' p; printf %s "$p" > ~/atlas-install/passphrase)
+
+Then, from /etc/nixos on megakill, which builds the system itself:
+
+    SSHPASS=<live root password> nix run github:nix-community/nixos-anywhere -- \
+      --env-password \
+      --phases disko,install \
       --flake .#atlas \
+      --disk-encryption-keys /tmp/secret.key ~/atlas-install/passphrase \
       --extra-files ~/atlas-install/root \
       --chown /persist/etc/ssh 0:0 \
+      --chown /persist/etc/secrets 0:0 \
       --build-on local \
+      --no-substitute-on-destination \
       root@<vps address>
 
-This wipes the disk. It partitions the disk, copies the system and the files
-from `~/atlas-install/root`, and reboots.
+This wipes the disk, partitions and encrypts it, and copies the system and
+the files from `~/atlas-install/root`. Then, on the live system:
+
+    umount -R /mnt; zpool export rpool
+
+unmount the ISO in the panel, and reboot. Delete `~/atlas-install/passphrase`.
 
 ## 4. First boot
 
-Within a couple of minutes:
+It stops at the passphrase, like wheatley. From megakill:
+
+    ssh atlas-unlock            # megakill's ssh config: root@atlas.whimsical.cloud
+    systemd-tty-ask-password-agent
+
+(or type it in the VNC console). atlas.whimsical.cloud only exists once
+atlas has published it; before that, `ssh -o HostKeyAlias=atlas-initrd
+root@<vps address>`.
+
+
+Once it is unlocked, within a couple of minutes:
 
 - it joins the tailnet: `tailscale status` on megakill shows `atlas`
 - it creates its own DNS record, `atlas.whimsical.cloud`, at Porkbun
