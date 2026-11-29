@@ -57,12 +57,11 @@ in {
               type = "luks";
               name = "cryptkey";
               passwordFile = passphrase;
-              # PBKDF2, not the default Argon2id: Argon2id takes up to half
-              # the RAM, and the 1 GB box ran out of it while formatting from
-              # the live ISO (and would at every unlock). Its memory hardness
-              # guards weak passphrases; this one is six random words (~77
-              # bits), out of brute-force reach either way.
-              extraFormatArgs = [ "--pbkdf" "pbkdf2" ];
+              # Argon2id with cryptsetup's standard settings (memory: half the
+              # RAM). Formatting from BuyVM's live ISO ran out of memory with
+              # them (the ISO keeps ~490 MB of its own in RAM): if it does
+              # again, format with --pbkdf pbkdf2 and convert once booted
+              # (docs/atlas.md).
               # No filesystem: the opened device starts with the key, 64 hex
               # characters and a newline (ZFS reads a line).
               # Only if there isn't one yet: disko can run this again on an
