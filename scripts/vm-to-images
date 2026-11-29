@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Move a MicroVM's state from virtiofs shares onto ext4 disk images, and
+# restart it on its new config. Run on bastion, as root, after the VM's
+# config (bastion/hosts/...) is committed and pulled into /etc/nixos.
+#
+#   sudo scripts/vm-to-images <vm> [<dir>=<image>:<label>:<size> ...]
+#
+#   <dir>    directory on the host the VM shared until now
+#   <image>  image file to create, next to it under /microvms/<vm>
+#   <label>  ext4 label the config mounts it by (at most 16 characters)
+#   <size>   image size, e.g. 64M or 2G
+#
+# e.g. sudo scripts/vm-to-images airvpn-usa \
+#        /microvms/airvpn-usa/var/lib/tailscale=tailscale.img:usa-tailscale:64M \
+#        /microvms/airvpn-usa/etc/wireguard=wireguard.img:usa-wireguard:64M
+#
+# With no directories (a VM that only shared the Nix store) it just updates
+# and restarts the VM.
+#
+# What it does, stopping at the first problem:
+#   1. checks everything first: directories exist, images don't, sizes fit
+#   2. snapshots /microvms/<vm> (when it is its own dataset)
+#   3. stops the VM
+#   4. builds each image from its directory (mkfs.ext4 -d: ownership and
+#      permissions kept); the directories are left untouched
+#   5. hands the images to microvm (systemd-tmpfiles, bastion/microvm.nix)
+#   6. updates and restarts the VM (microvm -uR) and waits for it to run
+#
+# Undo: revert the VM's config commit, then `microvm -uR <vm>`; the old
+# directories are still there, and the images can be deleted.
+set -euo pipefail
+
+die() { echo "vm-to-images: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ $# -ge 1 ] || die "usage: vm-to-images <vm> [<dir>=<image>:<label>:<size> ...]"
+
+vm=$1; shift
+base=/microvms/$vm
+unit=microvm@$vm.service
+systemctl cat "$unit" >/dev/null 2>&1 || die "no unit $unit"
+[ -d "/var/lib/microvms/$vm" ] || die "$vm is not installed (microvm -c $vm)"
+
+to_bytes() { numfmt --from=iec "$1"; }
+
+# 1. Check everything before touching anything.
+specs=()
+for arg in "$@"; do
+  dir=${arg%%=*}; rest=${arg#*=}
+  IFS=: read -r image label size <<<"$rest"
+  [ -n "$dir" ] && [ -n "$image" ] && [ -n "$label" ] && [ -n "$size" ] \
+    || die "bad argument: $arg"
+  case $image in /*) ;; *) image=$base/$image ;; esac
+  [ -d "$dir" ] || die "not a directory: $dir"
+  [ ! -e "$image" ] || die "already exists: $image"
+  [ ${#label} -le 16 ] || die "label longer than 16 characters: $label"
+  used=$(du -sb "$dir" | cut -f1)
+  # Leave room for the filesystem's own overhead and for growth.
+  [ $((used * 2)) -lt "$(to_bytes "$size")" ] \
+    || die "$dir holds $(numfmt --to=iec "$used"); $size is too small (want over twice that)"
+  echo "  $dir ($(numfmt --to=iec "$used")) -> $image [$label, $size]"
+  specs+=("$dir|$image|$label|$size")
+done
+
+# 2. Snapshot.
+if dataset=$(zfs list -H -o name "$base" 2>/dev/null) \
+   && [ "$(zfs list -H -o mountpoint "$dataset")" = "$base" ]; then
+  snap="$dataset@pre-vm-to-images-$(date +%Y%m%d-%H%M%S)"
+  zfs snapshot "$snap"
+  echo "snapshot: $snap"
+elif [ ${#specs[@]} -gt 0 ]; then
+  die "$base is not its own dataset; snapshot it yourself first"
+fi
+
+# 3. Stop.
+echo "stopping $vm"
+systemctl stop "$unit"
+
+# 4. Build the images.
+for spec in "${specs[@]}"; do
+  IFS='|' read -r dir image label size <<<"$spec"
+  echo "building $image"
+  mkfs.ext4 -q -d "$dir" -L "$label" "$image" "$size"
+done
+
+# 5. Ownership, from the tmpfiles rule.
+systemd-tmpfiles --create --prefix="$base"
+
+# 6. Update and start.
+echo "updating $vm (microvm -uR)"
+microvm -uR "$vm"
+# -R restarts only a running VM; this one was stopped above.
+systemctl start "$unit"
+for _ in $(seq 60); do
+  systemctl is-active --quiet "$unit" && break
+  sleep 2
+done
+systemctl is-active --quiet "$unit" || die "$vm did not start: journalctl -u $unit"
+echo "$vm is running"
