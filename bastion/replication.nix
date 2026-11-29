@@ -144,6 +144,14 @@ in {
     publicKey =
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJiWe9KUzjAK7beHEMySLnUcZw7gKDUgA3vRHp7Y098a";
   };
+  # wheatley's replacement host key (wheatley/sops.nix): trusted alongside
+  # the old one so the swap breaks neither deploys nor these pulls. The old
+  # entry goes once the swap is done.
+  programs.ssh.knownHosts.wheatley-new = {
+    hostNames = [ "wheatley" "wheatley.whimsy.ts" "100.64.0.3" ];
+    publicKey =
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILcBpXcDj/UqVxef17/RKMDyuRygiLQmvtxzqHTWY1Uo";
+  };
   programs.ssh.knownHosts.megakill = {
     hostNames = [ "megakill" "megakill.whimsy.ts" megakill.address ];
     publicKey =
