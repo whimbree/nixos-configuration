@@ -110,3 +110,36 @@ A VM's system comes from the repo. Its state lives in shares under
   (`persist/etc/ssh`), so put the key back first. Then deploy from bastion.
   For the relay, point `relay.whimsical.cloud` at the new address.
 - **atlas:** reinstall it with `docs/atlas.md`, using a new host key.
+
+## A lost passphrase or a broken cryptkey
+
+bastion, wheatley and atlas keep their ZFS key (64 hex characters) inside a
+small LUKS partition, `cryptkey`, opened with the passphrase at boot. bastion's
+three pools share one key. The hex keys themselves are kept offline, in the
+password manager's disaster-recovery note.
+
+| Host | cryptkey device | Pools |
+|---|---|---|
+| bastion | `/dev/disk/by-uuid/37b2608c-e466-4a86-b629-1570e81e3932` | rpool, ocean, neptune |
+| wheatley | `/dev/disk/by-uuid/8cac0f80-8059-47db-b131-f79622453527` | rpool |
+| atlas | `/dev/disk/by-partlabel/disk-main-cryptkey` | rpool |
+
+**Read the data without cryptkey** (recovery media, e.g. the NixOS ISO):
+
+    read -rs -p 'hex key: ' k; printf '%s\n' "$k" > /tmp/zfs.key; unset k
+    zpool import -N -f rpool
+    zfs load-key -L file:///tmp/zfs.key rpool
+    zfs mount -a        # or mount single datasets
+    rm /tmp/zfs.key     # /tmp on the ISO is RAM
+
+**Rebuild cryptkey** with a new passphrase and the same key, so the host boots
+as before. Keep the old UUID (bastion, wheatley): the config finds the device
+by it.
+
+    cryptsetup luksFormat --pbkdf pbkdf2 --uuid <old uuid> <cryptkey partition>   # atlas: no --uuid
+    cryptsetup open <cryptkey partition> cryptkey
+    read -rs -p 'hex key: ' k; printf '%s\n' "$k" > /dev/mapper/cryptkey; unset k
+    cryptsetup close cryptkey
+
+bastion's and wheatley's swap is keyed from the first 64 bytes of the same
+device, so it opens again too; atlas's swap takes a random key at every boot.
