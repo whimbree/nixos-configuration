@@ -417,6 +417,30 @@ in {
     MaxRetentionSec = "1month";
   };
 
+  # Hand cold page cache back to the host: every 10 minutes, reclaim the
+  # inactive file cache beyond 256 MiB (memory.reclaim takes the least
+  # recently used pages, and never swaps with swappiness=0). Pages the guest
+  # frees go back to bastion through the balloon's free page reporting
+  # (bastion/memory.nix); otherwise a guest keeps all of its RAM as cache.
+  systemd.services.reclaim-cold-cache = {
+    description = "Return cold page cache to the host";
+    serviceConfig.Type = "oneshot";
+    script = ''
+      inactive=$(awk '/^Inactive\(file\):/ { print $2 * 1024 }' /proc/meminfo)
+      keep=$((256 * 1024 * 1024))
+      if [ "$inactive" -gt "$keep" ]; then
+        echo "$((inactive - keep)) swappiness=0" > /sys/fs/cgroup/memory.reclaim || true
+      fi
+    '';
+  };
+  systemd.timers.reclaim-cold-cache = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "15min";
+      OnUnitActiveSec = "10min";
+    };
+  };
+
   # Default state version
   system.stateVersion = lib.mkDefault "25.05";
 }
