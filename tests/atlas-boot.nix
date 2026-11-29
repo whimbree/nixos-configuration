@@ -1,9 +1,9 @@
-# VM test of stupidvice's disk and boot (stupidvice/disko.nix, boot.nix,
+# VM test of atlas's disk and boot (atlas/disko.nix, boot.nix,
 # persist.nix): disko partitions an empty disk as nixos-anywhere would, the
 # system is installed with GRUB as configured (BIOS and UEFI at once), then
 # it boots from that disk, under BIOS or UEFI firmware. Checks the pool, the
 # root rollback, what persists, swap and the ARC limit. Run with
-#   nix build -L --impure --expr 'let f = builtins.getFlake "git+file:///etc/nixos"; in import /etc/nixos/tests/stupidvice-boot.nix { inherit (f.inputs) nixpkgs disko; efi = false; }'
+#   nix build -L --impure --expr 'let f = builtins.getFlake "git+file:///etc/nixos"; in import /etc/nixos/tests/atlas-boot.nix { inherit (f.inputs) nixpkgs disko; efi = false; }'
 # and efi = true.
 { nixpkgs, disko, efi }:
 let
@@ -12,8 +12,8 @@ let
 in
 disko.lib.testLib.makeDiskoTest {
   inherit pkgs efi;
-  name = "stupidvice-${if efi then "uefi" else "bios"}";
-  disko-config = ../stupidvice/disko.nix;
+  name = "atlas-${if efi then "uefi" else "bios"}";
+  disko-config = ../atlas/disko.nix;
 
   # The installer VM (standing in for nixos-anywhere's kexec image) needs ZFS.
   extraInstallerConfig = {
@@ -22,7 +22,7 @@ disko.lib.testLib.makeDiskoTest {
   };
 
   extraSystemConfig = {
-    imports = [ ../stupidvice/boot.nix ../stupidvice/persist.nix ];
+    imports = [ ../atlas/boot.nix ../atlas/persist.nix ];
     # The real GRUB settings (boot.nix), whatever the firmware: the
     # test helper sets its own per firmware.
     boot.loader.grub.efiSupport = lib.mkForce true;
@@ -31,7 +31,7 @@ disko.lib.testLib.makeDiskoTest {
   };
 
   # What nixos-anywhere's --extra-files puts in place, after the last format
-  # (scripts/stupidvice-prepare).
+  # (scripts/atlas-prepare).
   postDisko = ''
     machine.succeed(
         "mkdir -p /mnt/persist/etc/ssh /mnt/persist/var/lib/nixos /mnt/persist/var/lib/tailscale"

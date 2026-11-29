@@ -111,15 +111,15 @@ let
     })
   ];
 
-  # stupidvice watches this box from outside (stupidvice/gatus.nix); this
+  # atlas watches this box from outside (atlas/gatus.nix); this
   # watches it back: the host, and its ntfy, which carries alerts about us.
-  stupidvice = import ../../stupidvice/meta.nix;
-  stupidviceEndpoints = lib.optionals stupidvice.installed [
-    ((mkHostPing "stupidvice") // { url = "icmp://${stupidvice.tailnetIp}"; })
+  atlas = import ../../atlas/meta.nix;
+  atlasEndpoints = lib.optionals atlas.installed [
+    ((mkHostPing "atlas") // { url = "icmp://${atlas.tailnetIp}"; })
     {
-      name = "ntfy (stupidvice)";
+      name = "ntfy (atlas)";
       group = "infra";
-      url = "https://${stupidvice.publicName}/v1/health";
+      url = "https://${atlas.publicName}/v1/health";
       inherit interval;
       client.dns-resolver = "tcp://1.1.1.1:53";
       conditions = [
@@ -176,7 +176,7 @@ in {
         };
       };
 
-      endpoints = infraEndpoints ++ hostEndpoints ++ stupidviceEndpoints ++ bastionExtraEndpoints
+      endpoints = infraEndpoints ++ hostEndpoints ++ atlasEndpoints ++ bastionExtraEndpoints
         ++ (map mkBastionEndpoint bastionDomains);
     };
   };

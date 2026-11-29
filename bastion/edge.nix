@@ -183,7 +183,7 @@ in
           AllowedIPs = [ "${tunnel.relay.ip}/32" ];
           PersistentKeepalive = 25;
         }] ++ lib.optional standby.enable {
-          # The standby relay too: ssh -J stupidvice root@<ip> when wheatley is
+          # The standby relay too: ssh -J atlas root@<ip> when wheatley is
           # down. The standby accepts this key for the same address.
           PublicKey = st.relay.publicKey;
           Endpoint = "${standby.hostname}:${toString st.port}";

@@ -1,5 +1,5 @@
 # The root is wiped at every boot (boot.nix); these survive, on rpool/safe.
-# nixos-anywhere puts the first copies in place (docs/stupidvice.md).
+# nixos-anywhere puts the first copies in place (docs/atlas.md).
 { lib, ... }:
 let
   bind = device: { inherit device; fsType = "none"; options = [ "bind" ]; };

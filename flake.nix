@@ -56,7 +56,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Partitions and formats stupidvice's disk at install (nixos-anywhere).
+    # Partitions and formats atlas's disk at install (nixos-anywhere).
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -154,9 +154,9 @@
           ];
         };
 
-        # The Miami VPS; see stupidvice/meta.nix and docs/stupidvice.md.
-        "stupidvice" = mkHost {
-          modules = [ ./stupidvice/configuration.nix ];
+        # The Miami VPS; see atlas/meta.nix and docs/atlas.md.
+        "atlas" = mkHost {
+          modules = [ ./atlas/configuration.nix ];
           extraModules = [
             inputs.sops-nix.nixosModules.sops
             inputs.disko.nixosModules.disko
@@ -207,8 +207,8 @@
       # from megakill by hand:
       #   nix shell nixpkgs#deploy-rs -c deploy .#wheatley --ssh-user bree --interactive-sudo true
       # After switching, deploy-rs reconnects; if it can't within
-      # confirmTimeout, the host rolls itself back. stupidvice (1 GB of RAM)
-      # is deployed the same way, once stupidvice/meta.nix has its address.
+      # confirmTimeout, the host rolls itself back. atlas (1 GB of RAM)
+      # is deployed the same way, once atlas/meta.nix has its address.
       deploy.nodes = let
         system = "x86_64-linux";
         pkgs = nixpkgs.legacyPackages.${system};
@@ -238,11 +238,11 @@
           profiles.system.path =
             deployLib.activate.nixos self.nixosConfigurations.${host};
         };
-        stupidvice = import ./stupidvice/meta.nix;
+        atlas = import ./atlas/meta.nix;
       in {
         wheatley = node "wheatley" "100.64.0.3";
-      } // nixpkgs.lib.optionalAttrs (stupidvice.tailnetIp != null) {
-        stupidvice = node "stupidvice" stupidvice.tailnetIp;
+      } // nixpkgs.lib.optionalAttrs (atlas.tailnetIp != null) {
+        atlas = node "atlas" atlas.tailnetIp;
       };
 
       # Helper scripts for easier deployment

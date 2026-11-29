@@ -1,7 +1,7 @@
-# stupidvice: the Miami VPS (1 vCPU, 1 GB). A lookout: its own ntfy and gatus
+# atlas: the Miami VPS (1 vCPU, 1 GB). A lookout: its own ntfy and gatus
 # watch wheatley from outside, so a dead wheatley (relay, headscale, ntfy,
 # gatus) still raises an alarm. Also the standby relay (relay.nix, edge.nix).
-# Installing: docs/stupidvice.md. Fleet-facing facts: meta.nix.
+# Installing: docs/atlas.md. Fleet-facing facts: meta.nix.
 { lib, pkgs, ... }: {
   imports = [
     ./disko.nix
@@ -20,7 +20,7 @@
     ../modules/failure-notify.nix
   ];
 
-  networking.hostName = "stupidvice";
+  networking.hostName = "atlas";
   # Most VPSes hand out their address by DHCP. If this one wants a static
   # address, set it here (from the provider's panel) rather than DHCP.
   networking.useDHCP = lib.mkDefault true;

@@ -13,7 +13,7 @@ alert if any copy is over three hours old (a day for megakill).
 | Nextcloud database, as nightly dumps | `rpool/safe/services/nextcloud/db-dumps` | inside the two SSD copies above |
 | wheatley `rpool/safe` | wheatley | `ocean/backup/wheatley/rpool/safe` |
 | megakill `rpool/safe` (home, persist, services) | megakill | `lake/backup/megakill/rpool/safe`, `ocean/backup/megakill/rpool/safe` |
-| stupidvice | stupidvice | snapshots only; it holds little (`stupidvice/backup.nix`) |
+| atlas | atlas | snapshots only; it holds little (`atlas/backup.nix`) |
 
 Not copied anywhere:
 - ocean's media, images and downloads
@@ -109,4 +109,4 @@ A VM's system comes from the repo. Its state lives in shares under
   are encrypted to the old host key, which is in that copy
   (`persist/etc/ssh`), so put the key back first. Then deploy from bastion.
   For the relay, point `relay.whimsical.cloud` at the new address.
-- **stupidvice:** reinstall it with `docs/stupidvice.md`, using a new host key.
+- **atlas:** reinstall it with `docs/atlas.md`, using a new host key.

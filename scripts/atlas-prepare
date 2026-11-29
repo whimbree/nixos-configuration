@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Prepares what nixos-anywhere copies onto stupidvice at install
-# (docs/stupidvice.md): its SSH host key, which is also its sops identity, a
+# Prepares what nixos-anywhere copies onto atlas at install
+# (docs/atlas.md): its SSH host key, which is also its sops identity, a
 # machine-id, and the directories its bind mounts need. Run once, on
 # megakill; safe to rerun (keeps what exists).
 #
-#   scripts/stupidvice-prepare [dir]      # default ~/stupidvice-install
+#   scripts/atlas-prepare [dir]      # default ~/atlas-install
 #
-# Prints the host's age public key for .sops.yaml (&stupidvice). The
+# Prints the host's age public key for .sops.yaml (&atlas). The
 # directory holds the host's private key until install: keep it private, and
-# delete it once stupidvice is installed.
+# delete it once atlas is installed.
 set -euo pipefail
 
-dir=${1:-$HOME/stupidvice-install}
+dir=${1:-$HOME/atlas-install}
 root=$dir/root
 umask 077
 mkdir -p "$root"
@@ -19,7 +19,7 @@ mkdir -p "$root"
 key=$root/persist/etc/ssh/ssh_host_ed25519_key
 if [ ! -e "$key" ]; then
   mkdir -p "$(dirname "$key")"
-  ssh-keygen -q -t ed25519 -N "" -C root@stupidvice -f "$key"
+  ssh-keygen -q -t ed25519 -N "" -C root@atlas -f "$key"
   echo "made the host key"
 fi
 
@@ -36,5 +36,5 @@ chmod 755 "$root" "$root/persist" "$root/persist/etc" "$root/persist/var" \
 chmod 644 "$root/persist/etc/machine-id" "$key.pub"
 
 echo "install files: $root"
-echo -n "age key for .sops.yaml (&stupidvice): "
+echo -n "age key for .sops.yaml (&atlas): "
 nix shell nixpkgs#ssh-to-age -c ssh-to-age <"$key.pub"

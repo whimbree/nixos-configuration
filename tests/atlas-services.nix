@@ -1,16 +1,16 @@
-# VM test of stupidvice's alerting (stupidvice/ntfy.nix, gatus.nix and
+# VM test of atlas's alerting (atlas/ntfy.nix, gatus.nix and
 # modules/failure-notify.nix), with real sops-nix and throwaway secrets: the
 # declared ntfy users and tokens work, gatus raises an alert through the local
 # ntfy, and a failed unit's notice arrives there too. Not covered: nginx and
 # the certificate, and the DNS record (they need Porkbun). Run with
-#   nix build -L --impure --expr 'let f = builtins.getFlake "git+file:///etc/nixos"; in import /etc/nixos/tests/stupidvice-services.nix { inherit (f.inputs) nixpkgs sops-nix; }'
+#   nix build -L --impure --expr 'let f = builtins.getFlake "git+file:///etc/nixos"; in import /etc/nixos/tests/atlas-services.nix { inherit (f.inputs) nixpkgs sops-nix; }'
 { nixpkgs, sops-nix }:
 let
   pkgs = nixpkgs.legacyPackages.x86_64-linux;
   lib = pkgs.lib;
   password = "phone-password";
 
-  secrets = pkgs.runCommand "stupidvice-test-secrets" {
+  secrets = pkgs.runCommand "atlas-test-secrets" {
     nativeBuildInputs = [ pkgs.age pkgs.sops pkgs.ntfy-sh ];
   } ''
     mkdir $out
@@ -30,13 +30,13 @@ let
   '';
 in
 pkgs.testers.runNixOSTest {
-  name = "stupidvice-services";
+  name = "atlas-services";
 
   nodes.machine = { config, ... }: {
     imports = [
       sops-nix.nixosModules.sops
-      ../stupidvice/ntfy.nix
-      ../stupidvice/gatus.nix
+      ../atlas/ntfy.nix
+      ../atlas/gatus.nix
       ../modules/failure-notify.nix
     ];
     _module.args.self = { };
@@ -49,7 +49,7 @@ pkgs.testers.runNixOSTest {
     sops.validateSopsFiles = false;
 
     homelab.failureNotify.url = "http://127.0.0.1:2586/monitoring";
-    networking.hostName = "stupidvice";
+    networking.hostName = "atlas";
 
     # One endpoint that is down, checked quickly, alerting after one failure.
     services.gatus.settings.endpoints = lib.mkForce [{
@@ -91,7 +91,7 @@ pkgs.testers.runNixOSTest {
 
     with subtest("a failed unit's notice arrives"):
         machine.fail("systemctl start always-fails.service")
-        machine.wait_until_succeeds(f"{poll} | jq -r .title | grep -q 'stupidvice: always-fails.service failed'", timeout=60)
+        machine.wait_until_succeeds(f"{poll} | jq -r .title | grep -q 'atlas: always-fails.service failed'", timeout=60)
         machine.succeed(f"{poll} | jq -r .message | grep -q 'this is the failure'")
   '';
 }

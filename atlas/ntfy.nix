@@ -4,7 +4,7 @@
 # Users and tokens are declared (from sops), not created by hand:
 #   bree       reads "monitoring" (the phone app); password in
 #              ntfy-bree-password, readable with
-#              sops -d --extract '["ntfy-bree-password"]' secrets/stupidvice.yaml
+#              sops -d --extract '["ntfy-bree-password"]' secrets/atlas.yaml
 #   publisher  writes "monitoring", with two tokens: gatus's and this host's
 #              failure notices (modules/failure-notify.nix)
 { config, lib, pkgs, ... }:

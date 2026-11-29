@@ -4,14 +4,14 @@ let
 in {
   services.tailscale = {
     enable = true;
-    # One-time headscale pre-auth key, put there at install (docs/stupidvice.md).
+    # One-time headscale pre-auth key, put there at install (docs/atlas.md).
     # Used only while the node isn't logged in; afterwards the login lives
     # in /var/lib/tailscale (persisted) and the key may be deleted.
     authKeyFile = "/persist/etc/tailscale-authkey";
     extraUpFlags = [ "--login-server=https://headscale.whimsical.cloud" ];
     # An exit node in Miami, like wheatley's. `tailscale set` runs at every
     # start, so this holds even after the first login. headscale must
-    # approve the route once (docs/stupidvice.md).
+    # approve the route once (docs/atlas.md).
     extraSetFlags = [ "--advertise-exit-node" ];
     # IP forwarding and loose reverse-path filtering for an exit node.
     useRoutingFeatures = "server";

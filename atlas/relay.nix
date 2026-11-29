@@ -1,6 +1,6 @@
 # The standby relay (edge.nix, `standby`): a second tunnel from bastion and
 # the same relaying as wheatley, so public DNS can switch here when wheatley
-# is down. Inert until edge.standby.enable (stupidvice installed, uplink
+# is down. Inert until edge.standby.enable (atlas installed, uplink
 # known).
 { lib, edge, ... }: {
   imports = [ ../modules/edge-relay.nix ];

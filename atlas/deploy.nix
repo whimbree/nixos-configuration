@@ -1,5 +1,5 @@
 { pkgs, ... }:
-# Lets bastion push stupidvice's system with deploy-rs, as for wheatley (see
+# Lets bastion push atlas's system with deploy-rs, as for wheatley (see
 # wheatley/deploy.nix, deploy.nodes in flake.nix and bastion/deploy-wheatley.nix).
 # 1 GB of RAM can't evaluate or build a NixOS system, so it never builds its
 # own. The account is root-equivalent; only bastion's deploy key, from
