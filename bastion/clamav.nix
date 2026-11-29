@@ -98,7 +98,12 @@ in {
     group = "clamav-scan";
   };
   users.groups.clamav-scan = { };
-  systemd.tmpfiles.rules = [ "d ${stateDir} 0700 clamav-scan clamav-scan -" ];
+  # Z: re-own what is inside too, at every boot and switch (its files kept
+  # an old ID once, when bastion's automatic user IDs shifted).
+  systemd.tmpfiles.rules = [
+    "d ${stateDir} 0700 clamav-scan clamav-scan -"
+    "Z ${stateDir} - clamav-scan clamav-scan -"
+  ];
 
   systemd.services.clamav-media-scan = scanService {
     description = "Weekly ClamAV scan of new and small files in /ocean/media";
