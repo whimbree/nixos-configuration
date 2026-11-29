@@ -31,13 +31,14 @@ in {
 
   # As an exit node it forwards: BBR and UDP GRO forwarding on the uplink, as
   # on wheatley (modules/tailscale-performance.nix). The uplink's name is
-  # known once installed (meta.nix); until then, BBR alone.
+  # known once installed (meta.nix).
   homelab.tailscalePerformance = lib.mkIf (meta.uplink != null) {
     enable = true;
     inherit (meta) uplink;
   };
-  boot.kernelModules = [ "tcp_bbr" ];
-  boot.kernel.sysctl = {
+  # Until then, BBR alone (the module sets the same once enabled).
+  boot.kernelModules = lib.mkIf (meta.uplink == null) [ "tcp_bbr" ];
+  boot.kernel.sysctl = lib.mkIf (meta.uplink == null) {
     "net.ipv4.tcp_congestion_control" = "bbr";
     "net.core.default_qdisc" = "fq";
   };
