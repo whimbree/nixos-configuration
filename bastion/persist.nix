@@ -42,6 +42,38 @@
     options = [ "bind" ];
     neededForBoot = true;
   };
+  # Fixed IDs for every system user and group that got an automatic one, set
+  # to exactly what they had before the reboot of 2026-11-29 (rebuilt from
+  # the previous boot's journal, which records each process's IDs, and the
+  # order NixOS hands them out), so files on disk match again and no ID ever
+  # depends on what else exists. clamav-scan, the user whose arrival shifted
+  # the rest, gets a number outside the automatic range. A new system user
+  # with files worth keeping belongs here too.
+  users.users = {
+    avahi.uid = 999;
+    microvm.uid = 998;
+    node-exporter.uid = 997;
+    nscd.uid = 996;
+    sshd.uid = 995;
+    systemd-oom.uid = 994;
+    syncoid.uid = 993;
+    wheatley-deploy.uid = 992;
+    syncoid-send.uid = 991;
+    clamav-scan.uid = 980;
+  };
+  users.groups = {
+    avahi.gid = 999;
+    node-exporter.gid = 998;
+    nscd.gid = 997;
+    smartctl-exporter-access.gid = 996;
+    sshd.gid = 995;
+    systemd-coredump.gid = 994;
+    systemd-oom.gid = 993;
+    syncoid.gid = 992;
+    wheatley-deploy.gid = 991;
+    syncoid-send.gid = 990;
+    clamav-scan.gid = 980;
+  };
 
   # loginctl-linger -- this enables "lingering" for selected users
   # inspired by the discussion (and linked code) in https://github.com/NixOS/nixpkgs/issues/3702
