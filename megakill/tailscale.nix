@@ -30,10 +30,19 @@
   # Remote unlock of bastion: its initrd, reached through wheatley over the
   # relay tunnel (edge.nix, tunnel.initrd). Its own name, since the initrd
   # has its own host key.
+  programs.ssh.knownHosts.atlas-initrd.publicKey =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID5F0SUqcnd7Nv858waIGhPHplpiczJ+6uflHC2nz17a";
   programs.ssh.extraConfig = ''
     Host bastion-unlock
       HostName 10.100.0.6
       User root
       ProxyJump wheatley
+
+    # atlas at boot: its initrd waits for the disk passphrase on the public
+    # address (atlas/boot.nix), with its own host key (atlas-initrd above).
+    Host atlas-unlock
+      HostName atlas.whimsical.cloud
+      User root
+      HostKeyAlias atlas-initrd
   '';
 }

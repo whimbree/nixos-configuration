@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prepares what nixos-anywhere copies onto atlas at install
-# (docs/atlas.md): its SSH host key, which is also its sops identity, a
+# (docs/atlas.md): its SSH host key, which is also its sops identity, the
+# initrd's own SSH host key (for unlocking), a
 # machine-id, and the directories its bind mounts need. Run once, on
 # megakill; safe to rerun (keeps what exists).
 #
@@ -21,6 +22,14 @@ if [ ! -e "$key" ]; then
   mkdir -p "$(dirname "$key")"
   ssh-keygen -q -t ed25519 -N "" -C root@atlas -f "$key"
   echo "made the host key"
+fi
+
+ikey=$root/persist/etc/secrets/initrd/ssh_host_ed25519_key
+if [ ! -e "$ikey" ]; then
+  # The initrd's own SSH host key, for unlocking (atlas/boot.nix).
+  mkdir -p "$(dirname "$ikey")"
+  ssh-keygen -q -t ed25519 -N "" -C root@atlas-initrd -f "$ikey"
+  echo "made the initrd host key"
 fi
 
 [ -e "$root/persist/etc/machine-id" ] ||
