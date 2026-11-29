@@ -136,7 +136,10 @@ password manager's disaster-recovery note.
 as before. Keep the old UUID (bastion, wheatley): the config finds the device
 by it.
 
-    cryptsetup luksFormat --pbkdf pbkdf2 --uuid <old uuid> <cryptkey partition>   # atlas: no --uuid
+    cryptsetup luksFormat --uuid <old uuid> <cryptkey partition>   # atlas: no --uuid
+    # (Argon2id, the default. From a small live ISO that runs out of memory,
+    # add --pbkdf pbkdf2 and convert once booted: cryptsetup luksConvertKey
+    # --pbkdf argon2id <partition>.)
     cryptsetup open <cryptkey partition> cryptkey
     read -rs -p 'hex key: ' k; printf '%s\n' "$k" > /dev/mapper/cryptkey; unset k
     cryptsetup close cryptkey

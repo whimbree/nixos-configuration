@@ -82,6 +82,15 @@ the files from `~/atlas-install/root`. Then, on the live system:
 
 unmount the ISO in the panel, and reboot. Delete `~/atlas-install/passphrase`.
 
+Formatting with Argon2id (the passphrase's key derivation, atlas/disko.nix)
+needs about half the RAM, and the live ISO on 1 GB ran out (2026-11-28). If it
+does, set `extraFormatArgs = [ "--pbkdf" "pbkdf2" ];` on cryptkey for the
+install, and once atlas is up and unlocked, convert in place:
+
+    sudo systemctl stop opentelemetry-collector gatus ntfy-sh nginx
+    sudo cryptsetup luksConvertKey --pbkdf argon2id /dev/disk/by-partlabel/disk-main-cryptkey
+    sudo systemctl start nginx ntfy-sh gatus opentelemetry-collector
+
 ## 4. First boot
 
 It stops at the passphrase, like wheatley. From megakill:
