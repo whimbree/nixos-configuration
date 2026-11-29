@@ -83,8 +83,14 @@ for spec in "${specs[@]}"; do
   mkfs.ext4 -q -d "$dir" -L "$label" "$image" "$size"
 done
 
-# 5. Ownership, from the tmpfiles rule.
+# 5. Ownership, from the tmpfiles rule (bastion/microvm.nix), which must
+# already be on this host: rebuild bastion first if it is not.
 systemd-tmpfiles --create --prefix="$base"
+for spec in "${specs[@]}"; do
+  IFS='|' read -r _ image _ _ <<<"$spec"
+  [ "$(stat -c %U "$image")" = microvm ] \
+    || die "$image is not owned by microvm: the tmpfiles rule is not on this host yet; rebuild bastion, then: systemctl start $unit"
+done
 
 # 6. Update and start.
 echo "updating $vm (microvm -uR)"
