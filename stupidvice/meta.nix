@@ -17,4 +17,9 @@
   # (stupidvice/dns.nix): alerts must reach the phone while wheatley, and
   # with it ntfy.whimsical.cloud and headscale, is down.
   publicName = "stupidvice.whimsical.cloud";
+
+  # Its internet-facing interface (`ip route get 1.1.1.1` on it), for the
+  # standby relay (edge.nix). Known only once installed; null keeps the
+  # relay off.
+  uplink = null;
 }

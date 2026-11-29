@@ -10,8 +10,11 @@ let
 
   livekitVersion = "v1.9.11";
   # The public address coturn advertises (see coturn.preStart below).
+  # With a standby relay (edge.standby) that is whichever relay public DNS
+  # points at (the gateway's DDNS switches it), so read the published record.
+  relayName = if edge.standby.enable then builtins.head edge.domains else edge.relay.hostname;
   publicIpLookup = if edge.live
-    then "${pkgs.dnsutils}/bin/dig +short ${edge.relay.hostname} A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]'"
+    then "${pkgs.dnsutils}/bin/dig +short ${relayName} A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]'"
     else "${pkgs.dnsutils}/bin/dig +short myip.opendns.com @resolver1.opendns.com 2>/dev/null | ${pkgs.coreutils}/bin/tr -d '[:space:]'";
 in {
   microvm = {
@@ -151,7 +154,7 @@ in {
       echo "external-ip=$IP" >> /run/coturn/turnserver.cfg
     ${lib.optionalString edge.live ''
       else
-        echo "cannot resolve ${edge.relay.hostname}; not starting with no relay address" >&2
+        echo "cannot resolve ${relayName}; not starting with no relay address" >&2
         exit 1
     ''}
     fi

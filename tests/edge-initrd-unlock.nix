@@ -14,7 +14,7 @@ let
     nativeBuildInputs = [ pkgs.wireguard-tools pkgs.openssh ];
   } ''
     mkdir $out
-    for n in relay home initrd; do
+    for n in relay home initrd standby; do
       wg genkey > $out/$n.key
       wg pubkey < $out/$n.key > $out/$n.pub
     done
@@ -33,6 +33,13 @@ let
       initrd.publicKey = pub "initrd";
     };
     routing.uplink = "eth1";
+    standby = {
+      enable = true;
+      host = "standby";
+      hostname = "standby.test";
+      uplink = "eth1";
+      tunnel.relay.publicKey = pub "standby";
+    };
   } // { forwards = [ ]; egressExcept = [ ]; };
 
   sopsStub = key: { lib, ... }: {
@@ -71,9 +78,23 @@ pkgs.testers.runNixOSTest ({ nodes, ... }: {
         interface = "eth1";
         bind-interfaces = true;
         no-resolv = true;
-        address = "/relay.test/203.0.113.1";
+        address = [ "/relay.test/203.0.113.1" "/standby.test/203.0.113.3" ];
       };
     };
+    environment.systemPackages = [ pkgs.wireguard-tools ];
+    environment.etc."unlock/client_key" = { source = "${keys}/client_key"; mode = "0400"; };
+  };
+
+  # The standby relay: the initrd dials it too.
+  nodes.standby = { ... }: {
+    imports = [ (repo + "/modules/edge-relay.nix") (sopsStub "${keys}/standby.key") ];
+    _module.args.edge = edge;
+    virtualisation.vlans = [ 1 ];
+    networking.useNetworkd = true;
+    networking.useDHCP = false;
+    networking.interfaces.eth1.ipv4.addresses = [{ address = "203.0.113.3"; prefixLength = 24; }];
+    networking.firewall.checkReversePath = "loose";
+    services.nginx.enable = true;
     environment.systemPackages = [ pkgs.wireguard-tools ];
     environment.etc."unlock/client_key" = { source = "${keys}/client_key"; mode = "0400"; };
   };
@@ -94,6 +115,7 @@ pkgs.testers.runNixOSTest ({ nodes, ... }: {
     boot.loader.supportsInitrdSecrets = lib.mkOverride 5 true; # beats the VM's mkVMOverride
     # The running system finds the relay by name too (bastion: real DNS).
     networking.hosts."203.0.113.1" = [ "relay.test" ];
+    networking.hosts."203.0.113.3" = [ "standby.test" ];
 
     specialisation.luks.configuration = {
       # Like bastion/boot.nix: a passphrase-unlocked LUKS device in the
@@ -148,6 +170,12 @@ pkgs.testers.runNixOSTest ({ nodes, ... }: {
         relay.succeed("wg show wg-edge latest-handshakes | grep -q '${pub "initrd"}'")
         out = relay.succeed(f"{ssh} echo initrd-reached")
         assert "initrd-reached" in out, out
+
+    with subtest("the standby relay reaches the initrd too"):
+        standby.wait_until_succeeds("ping -c1 -W1 ${edge.tunnel.initrd.ip}", timeout=90)
+        standby.succeed("wg show wg-edge2 latest-handshakes | grep -q '${pub "initrd"}'")
+        out = standby.succeed(f"{ssh} echo initrd-reached-via-standby")
+        assert "initrd-reached-via-standby" in out, out
 
     with subtest("the passphrase entered over SSH unlocks it"):
         relay.succeed(f"printf '%s\\n' '${pass}' | timeout 60 {ssh} -tt systemd-tty-ask-password-agent --query")

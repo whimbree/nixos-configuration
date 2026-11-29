@@ -1,6 +1,6 @@
 # stupidvice: the Miami VPS (1 vCPU, 1 GB). A lookout: its own ntfy and gatus
 # watch wheatley from outside, so a dead wheatley (relay, headscale, ntfy,
-# gatus) still raises an alarm. Later perhaps a second relay.
+# gatus) still raises an alarm. Also the standby relay (relay.nix, edge.nix).
 # Installing: docs/stupidvice.md. Fleet-facing facts: meta.nix.
 { lib, pkgs, ... }: {
   imports = [
@@ -16,6 +16,7 @@
     ./nginx.nix
     ./ntfy.nix
     ./gatus.nix
+    ./relay.nix
     ../modules/failure-notify.nix
   ];
 

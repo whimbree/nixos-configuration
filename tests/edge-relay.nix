@@ -3,7 +3,7 @@
 # deploying relay changes:
 #   nix build -L --impure --expr 'let pkgs = (builtins.getFlake "git+file:///etc/nixos").inputs.nixpkgs.legacyPackages.x86_64-linux; in import /etc/nixos/tests/edge-relay.nix { inherit pkgs; live = true; }'
 # (and live = false). Takes about a minute per run.
-{ pkgs, live ? true }:
+{ pkgs, live ? true, standby ? true }:
 let
   lib = pkgs.lib;
   repo = ../.;
@@ -12,7 +12,7 @@ let
   # Throwaway tunnel keys, made at build time.
   keys = pkgs.runCommand "edge-test-keys" { nativeBuildInputs = [ pkgs.wireguard-tools ]; } ''
     mkdir $out
-    for n in relay home; do
+    for n in relay home standby; do
       wg genkey > $out/$n.key
       wg pubkey < $out/$n.key > $out/$n.pub
     done
@@ -32,6 +32,13 @@ let
     };
     gateway = { ip = "10.0.0.1"; interface = "eth2"; };
     routing.uplink = "eth1";
+    standby = {
+      enable = standby;
+      host = "standby";
+      hostname = "standby.test";
+      uplink = "eth1";
+      tunnel.relay.publicKey = lib.removeSuffix "\n" (builtins.readFile "${keys}/standby.pub");
+    };
   } // {
     forwards = [
       { proto = "tcp"; port = "2222"; ip = "10.0.1.5"; to = null; }
@@ -75,9 +82,30 @@ let
   };
 
   common = { networking.useNetworkd = true; networking.useDHCP = false; };
+  # A relay VPS: the primary ("relay") or the standby.
+  relayNode = address: keyName: { ... }: {
+    imports = [ common (repo + "/modules/edge-relay.nix") (sopsStub "${keys}/${keyName}.key") ];
+    _module.args.edge = edge;
+    virtualisation.vlans = [ 1 ];
+    networking.interfaces.eth1.ipv4.addresses = [{ inherit address; prefixLength = 24; }];
+    networking.interfaces.eth1.ipv4.routes = [{ address = "198.51.100.0"; prefixLength = 24; via = "203.0.113.254"; }];
+    networking.firewall.allowedTCPPorts = [ 80 443 ];
+    networking.firewall.checkReversePath = "loose";
+    environment.systemPackages = [ pkgs.wireguard-tools pkgs.socat pkgs.curl ];
+    services.nginx = {
+      enable = true;
+      virtualHosts."relay.local" = {
+        onlySSL = true;
+        sslCertificate = "${cert}/cert.pem";
+        sslCertificateKey = "${cert}/key.pem";
+        locations."/".return = "200 'relay-local'";
+      };
+    };
+  };
+
 in
 pkgs.testers.runNixOSTest {
-  name = "edge-relay-${if live then "live" else "enabled"}";
+  name = "edge-relay-${if live then "live" else "enabled"}${lib.optionalString standby "-standby"}";
 
   nodes = {
     client = { ... }: {
@@ -100,26 +128,10 @@ pkgs.testers.runNixOSTest {
       boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
     };
 
-    relay = { ... }: {
-      imports = [ common (repo + "/modules/edge-relay.nix") (sopsStub "${keys}/relay.key") ];
-      _module.args.edge = edge;
-      virtualisation.vlans = [ 1 ];
-      networking.interfaces.eth1.ipv4.addresses = [{ address = "203.0.113.1"; prefixLength = 24; }];
-      networking.interfaces.eth1.ipv4.routes = [{ address = "198.51.100.0"; prefixLength = 24; via = "203.0.113.254"; }];
-      networking.firewall.allowedTCPPorts = [ 80 443 ];
-      networking.firewall.checkReversePath = "loose";
-      boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
-      environment.systemPackages = [ pkgs.wireguard-tools pkgs.socat pkgs.curl ];
-      services.nginx = {
-        enable = true;
-        virtualHosts."relay.local" = {
-          onlySSL = true;
-          sslCertificate = "${cert}/cert.pem";
-          sslCertificateKey = "${cert}/key.pem";
-          locations."/".return = "200 'relay-local'";
-        };
-      };
-    };
+    relay = relayNode "203.0.113.1" "relay";
+  } // lib.optionalAttrs standby {
+    standby = relayNode "203.0.113.3" "standby";
+  } // {
 
     home = { ... }: {
       imports = [ common (repo + "/bastion/edge.nix") (sopsStub "${keys}/home.key") ];
@@ -131,6 +143,7 @@ pkgs.testers.runNixOSTest {
       networking.firewall.checkReversePath = "loose";
       # The tunnel endpoint is a name (edge.relay.hostname).
       networking.hosts."203.0.113.1" = [ "relay.test" ];
+      networking.hosts."203.0.113.3" = [ "standby.test" ];
       boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
       environment.systemPackages = [ pkgs.wireguard-tools pkgs.iproute2 ];
       # The parts of bastion/networking.nix that matter here: VMs masqueraded
@@ -165,6 +178,7 @@ pkgs.testers.runNixOSTest {
         ];
         commonHttpConfig = ''
           set_real_ip_from ${edge.tunnel.relay.ip};
+          ${lib.optionalString standby "set_real_ip_from ${edge.standby.tunnel.relay.ip};"}
           real_ip_header proxy_protocol;
         '';
         virtualHosts."test.example" = {
@@ -192,6 +206,9 @@ pkgs.testers.runNixOSTest {
       systemd.services.turn-like = echoPeer "udp" "3478";
       systemd.services.media-like = echoPeer "udp" "50005";
       systemd.services.not-forwarded = echoPeer "tcp" "9999";
+      # The relay check the gateway's DDNS runs, from a VM's side of bastion.
+      environment.etc."edge-active-relay".source =
+        import (repo + "/bastion/lib/edge-active-relay.nix") { inherit pkgs edge; };
     };
   };
 
@@ -205,6 +222,10 @@ pkgs.testers.runNixOSTest {
     with subtest("tunnel handshake"):
         home.wait_until_succeeds("ping -c1 -W1 ${edge.tunnel.relay.ip}", timeout=60)
         home.succeed("wg show wg-edge latest-handshakes | awk '{exit !($2 > 0)}'")
+    ${lib.optionalString (standby && live) ''
+      # The VMs' egress route is edge-failover's (bastion/edge.nix).
+      home.wait_until_succeeds("ip route show default table ${toString edge.failover.egressTable} | grep -q 'dev wg-edge '", timeout=60)
+    ''}
 
     with subtest("the endpoint refresh follows the relay's name"):
         home.succeed("wg set wg-edge peer $(wg show wg-edge peers) endpoint 192.0.2.99:41820")
@@ -260,5 +281,72 @@ pkgs.testers.runNixOSTest {
     with subtest("a VM's local traffic stays local"):
         out = webrtc.succeed("curl -sk --resolve test.example:443:10.0.0.1 https://test.example/")
         assert out == "client=10.0.1.5", out
+
+    ${lib.optionalString standby ''
+      egress = "socat -T5 - TCP:203.0.113.10:8000 </dev/null"
+      table = "${toString edge.failover.egressTable}"
+
+      def failover_checks(times):
+          for _ in range(times):
+              home.succeed("systemctl start edge-failover.service")
+              webrtc.succeed("/etc/edge-active-relay /tmp/ddns-state")
+
+      with subtest("the standby's tunnel is up"):
+          home.wait_until_succeeds("ping -c1 -W1 ${edge.standby.tunnel.relay.ip}", timeout=60)
+
+      with subtest("relayed HTTPS through the standby keeps the visitor's address"):
+          out = client.succeed("curl -sk --resolve test.example:443:203.0.113.3 https://test.example/")
+          assert out == "client=203.0.113.10", out
+
+      with subtest("forwarded ports through the standby keep the visitor's address"):
+          out = client.succeed("socat -T5 - TCP:203.0.113.3:2222 </dev/null").strip()
+          assert out == "203.0.113.10", out
+          out = client.succeed("echo x | socat -T5 - UDP:203.0.113.3:3478").split()[0]
+          assert out == "203.0.113.10", out
+          # And the primary still works at the same time.
+          out = client.succeed("socat -T5 - TCP:203.0.113.1:2222 </dev/null").strip()
+          assert out == "203.0.113.10", out
+
+      with subtest("the relay check sees the primary, from a VM's side too"):
+          out = webrtc.succeed("/etc/edge-active-relay /tmp/ddns-state").strip()
+          assert out == "primary", out
+
+      ${lib.optionalString live ''
+        with subtest("the primary dies: the VMs' traffic and the DNS choice move to the standby"):
+            relay.succeed("ip link set wg-edge down")
+            failover_checks(${toString (edge.failover.after - 1)})
+            home.succeed(f"ip route show default table {table} | grep -q 'dev wg-edge '")  # not yet
+            failover_checks(1)
+            home.succeed(f"ip route show default table {table} | grep -q 'dev wg-edge2 '")
+            out = webrtc.succeed(egress).strip()
+            assert out == "203.0.113.3", out
+            out = webrtc.succeed("cat /tmp/ddns-state/active").strip()
+            assert out == "standby", out
+            # The standby still carries visitors meanwhile.
+            out = client.succeed("curl -sk --resolve test.example:443:203.0.113.3 https://test.example/")
+            assert out == "client=203.0.113.10", out
+
+        with subtest("the primary returns: everything goes back"):
+            relay.succeed("ip link set wg-edge up")
+            relay.succeed("networkctl reconfigure wg-edge")
+            home.wait_until_succeeds("ping -c1 -W1 ${edge.tunnel.relay.ip}", timeout=60)
+            failover_checks(${toString edge.failover.after})
+            home.succeed(f"ip route show default table {table} | grep -q 'dev wg-edge '")
+            out = webrtc.succeed(egress).strip()
+            assert out == "203.0.113.1", out
+            out = webrtc.succeed("cat /tmp/ddns-state/active").strip()
+            assert out == "primary", out
+      ''}
+    ''}
+
+    ${lib.optionalString live ''
+      with subtest("no tunnel route: the VMs' traffic is refused, never sent out of the house"):
+          home.succeed("ip link set wg-edge down")
+          ${lib.optionalString standby ''home.succeed("ip link set wg-edge2 down")''}
+          webrtc.fail("socat -T3 - TCP:203.0.113.10:8000,connect-timeout=3 </dev/null")
+          # The excepted VM still goes out the house.
+          out = webrtc.succeed("socat -T5 - TCP:203.0.113.10:8000,bind=10.0.1.4 </dev/null").strip()
+          assert out == "198.51.100.2", out
+    ''}
   '';
 }

@@ -71,9 +71,9 @@ in
   #         DNAT is limited to the LAN (19ccb78). Left: CAA records; a new
   #         house IP last (clone a new WAN MAC), so every old DNS record
   #         points nowhere -- after remote unlock is proven.
-  #  Later: CrowdSec on the relay (optional); the Miami box (stupidvice/) is
-  #  built and tested with its ntfy + gatus, waiting to be installed
-  #  (docs/stupidvice.md); as a second relay later, with two A records.
+  #  Later: CrowdSec on the relay (optional). The Miami box (stupidvice/) is
+  #  built and tested as lookout, exit node and standby relay with failover
+  #  (standby, failover below); waiting to be installed (docs/stupidvice.md).
 
   # Served by the gateway VM. Matches the apex and every subdomain.
   domains = [
@@ -172,5 +172,44 @@ in
     mark = "0x2e"; # connection mark, low byte only (mask 0xff)
     homeMark = "0x2f"; # connections that came in through the house
     uplink = "enp1s0"; # bastion's internet-facing interface
+  };
+
+  # A second relay on stupidvice (stupidvice/meta.nix), for failover: its own
+  # tunnel from bastion, the same relayed HTTPS and forwarded ports. Public
+  # DNS points at one relay at a time (the "primary" above, normally); when
+  # the primary stops answering over its tunnel for `failover.after` checks,
+  # the gateway's DDNS publishes the standby's address instead, coturn and
+  # LiveKit follow the published address, and bastion sends the VMs'
+  # outbound traffic through the standby. All back once the primary has
+  # answered as many checks again. Off until stupidvice is installed and its
+  # uplink known.
+  standby = let meta = import ./stupidvice/meta.nix; in {
+    enable = meta.installed && meta.uplink != null;
+    host = "stupidvice";
+    hostname = meta.publicName; # it publishes its own address under this name
+    uplink = meta.uplink;
+    tunnel = {
+      interface = "wg-edge2";
+      port = 41820;
+      relay = {
+        ip = "10.100.0.9";
+        publicKey = "nZzJZN08WRlQW6d4cdX4dKHcfDSi7uTuiv9twoq19H0=";
+      };
+      # bastion's end: the same key as on wg-edge (one secret), a separate
+      # interface and address.
+      home.ip = "10.100.0.10";
+    };
+    # Replies to connections that came in through the standby.
+    routing = { table = 2046; mark = "0x30"; };
+  };
+
+  failover = {
+    # The VMs' outbound traffic: a table whose default route bastion points
+    # at whichever relay is up (bastion/edge.nix, edge-failover).
+    egressTable = 2047;
+    # Consecutive failed (or, to switch back, successful) checks. bastion's
+    # check runs every 15 s and the DNS one every 30 s: about one and two
+    # minutes. DNS records have a 60 s TTL on top.
+    after = 4;
   };
 }

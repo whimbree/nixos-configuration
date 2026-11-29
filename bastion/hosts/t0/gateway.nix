@@ -10,6 +10,11 @@ let
   # liquid.bspwr.com is only served while the liquidagent VM is registered.
   liquidEnabled = vmLib.getAllVMs ? liquidagent;
 
+  # Tunnel addresses of the edge relays (edge.nix): the primary, and the
+  # standby once it is on.
+  relayIps = [ edge.tunnel.relay.ip ]
+    ++ lib.optional edge.standby.enable edge.standby.tunnel.relay.ip;
+
   # Generate networking from registry data
   networking = mkVMNetworking {
     vmTier = vmConfig.tier;
@@ -220,7 +225,7 @@ in {
     clientMaxBodySize = "100M"; # Reasonable file size limit
     commonHttpConfig = lib.optionalString edge.enable ''
       # Trust client addresses only from the relay's tunnel address.
-      set_real_ip_from ${edge.tunnel.relay.ip};
+      ${lib.concatMapStringsSep "\n" (ip: "set_real_ip_from ${ip};") relayIps}
       real_ip_header proxy_protocol;
       # Never leak proxyPort into redirects.
       port_in_redirect off;
@@ -1052,7 +1057,16 @@ in {
         { echo "Failed to fetch public IP" >&2; return 1; }
       }
 
-      ${if edge.live then ''
+      ${if edge.live && edge.standby.enable then ''
+        # edge.live with a standby relay: publish whichever relay is up
+        # (bastion/lib/edge-active-relay.nix, the same check bastion steers
+        # the VMs' traffic by), never the house. Its address comes from its
+        # name; if that fails, the IP check below fails the run.
+        ACTIVE=$(${import ../../lib/edge-active-relay.nix { inherit pkgs edge; }} /run/edge-failover)
+        if [ "$ACTIVE" = standby ]; then RELAY=${edge.standby.hostname}; else RELAY=${edge.relay.hostname}; fi
+        echo "Active relay: $ACTIVE ($RELAY)"
+        CURRENT_IP=$(${pkgs.dnsutils}/bin/dig +short "$RELAY" A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]')
+      '' else if edge.live then ''
         # edge.live: publish the relay, never the house (edge.nix). Its
         # address comes from its name; if that fails, the IP check below
         # fails the run and nothing is published.
@@ -1170,7 +1184,7 @@ in {
     allowedTCPPorts = [ 22 80 443 ];
     # PROXY protocol listener: the edge relay only.
     extraCommands = lib.mkIf edge.enable ''
-      iptables -A nixos-fw -p tcp -s ${edge.tunnel.relay.ip} --dport ${toString edge.gateway.proxyPort} -j nixos-fw-accept
+      ${lib.concatMapStringsSep "\n" (ip: "iptables -A nixos-fw -p tcp -s ${ip} --dport ${toString edge.gateway.proxyPort} -j nixos-fw-accept") relayIps}
     '';
   };
 }
