@@ -1,4 +1,4 @@
-# stupidvice's disk, created by nixos-anywhere (docs/stupidvice.md) through
+# atlas's disk, created by nixos-anywhere (docs/atlas.md) through
 # disko. The same layout as the other hosts: rpool/local is rebuilt or wiped
 # (root rolls back to @blank at every boot), rpool/safe keeps what matters
 # and is snapshotted and copied to bastion.

@@ -71,9 +71,9 @@ in
   #         DNAT is limited to the LAN (19ccb78). Left: CAA records; a new
   #         house IP last (clone a new WAN MAC), so every old DNS record
   #         points nowhere -- after remote unlock is proven.
-  #  Later: CrowdSec on the relay (optional). The Miami box (stupidvice/) is
+  #  Later: CrowdSec on the relay (optional). The Miami box (atlas/) is
   #  built and tested as lookout, exit node and standby relay with failover
-  #  (standby, failover below); waiting to be installed (docs/stupidvice.md).
+  #  (standby, failover below); waiting to be installed (docs/atlas.md).
 
   # Served by the gateway VM. Matches the apex and every subdomain.
   domains = [
@@ -174,18 +174,18 @@ in
     uplink = "enp1s0"; # bastion's internet-facing interface
   };
 
-  # A second relay on stupidvice (stupidvice/meta.nix), for failover: its own
+  # A second relay on atlas (atlas/meta.nix), for failover: its own
   # tunnel from bastion, the same relayed HTTPS and forwarded ports. Public
   # DNS points at one relay at a time (the "primary" above, normally); when
   # the primary stops answering over its tunnel for `failover.after` checks,
   # the gateway's DDNS publishes the standby's address instead, coturn and
   # LiveKit follow the published address, and bastion sends the VMs'
   # outbound traffic through the standby. All back once the primary has
-  # answered as many checks again. Off until stupidvice is installed and its
+  # answered as many checks again. Off until atlas is installed and its
   # uplink known.
-  standby = let meta = import ./stupidvice/meta.nix; in {
+  standby = let meta = import ./atlas/meta.nix; in {
     enable = meta.installed && meta.uplink != null;
-    host = "stupidvice";
+    host = "atlas";
     hostname = meta.publicName; # it publishes its own address under this name
     uplink = meta.uplink;
     tunnel = {

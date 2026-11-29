@@ -42,9 +42,9 @@ let
     unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
   };
 
-  # stupidvice (stupidvice/meta.nix) once it's installed, with the same key
+  # atlas (atlas/meta.nix) once it's installed, with the same key
   # and account: its deploy.nix accepts the same public key.
-  stupidvice = import ../stupidvice/meta.nix;
+  atlas = import ../atlas/meta.nix;
 in {
   users.users.wheatley-deploy = {
     isSystemUser = true;
@@ -59,7 +59,7 @@ in {
   ];
 
   systemd.services.deploy-wheatley = deployService "wheatley";
-  systemd.services.deploy-stupidvice = lib.mkIf stupidvice.installed (deployService "stupidvice");
+  systemd.services.deploy-atlas = lib.mkIf atlas.installed (deployService "atlas");
 
   # After bastion's own 04:00 upgrade.
   systemd.timers.deploy-wheatley = {
@@ -67,7 +67,7 @@ in {
     timerConfig.OnCalendar = "*-*-* 05:00:00";
   };
   # After wheatley's, so the two don't build at once.
-  systemd.timers.deploy-stupidvice = lib.mkIf stupidvice.installed {
+  systemd.timers.deploy-atlas = lib.mkIf atlas.installed {
     wantedBy = [ "timers.target" ];
     timerConfig.OnCalendar = "*-*-* 05:30:00";
   };
