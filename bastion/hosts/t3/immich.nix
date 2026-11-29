@@ -20,28 +20,24 @@ let
   enableAutoUpdate = true;
 in {
   microvm = {
-    mem = 2048;
-    hotplugMem = 2048;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 4096;
     vcpu = 4;
 
-    shares = [
-      {
-        source = "/services/immich";
-        mountPoint = "/services/immich";
-        tag = "services-immich";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/ocean/services/immich";
-        mountPoint = "/ocean/services/immich";
-        tag = "ocean-immich";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-    ];
+    # /services/immich (its database, config, caches) on a disk image
+    # (scripts/vm-to-images), built from the old directory, which stays next
+    # to it; the data, /ocean/services/immich, over NFS (bastion/vm-nfs.nix), below.
+    shares = [ ];
 
     volumes = [{
+      image = "/services/immich.img";
+      mountPoint = "/services/immich";
+      label = "immich-state";
+      fsType = "ext4";
+      size = 32768;
+      autoCreate = false;
+    } {
       image = "containers-cache.img";
       mountPoint = "/var/lib/containers";
       size = 1024 * 40; # 40GB cache
@@ -49,6 +45,8 @@ in {
       autoCreate = true;
     }];
   };
+
+  homelab.nfsMounts.mounts."/ocean/services/immich".export = "/ocean/services/immich";
 
   networking.hostName = vmConfig.hostname;
   microvm.interfaces = networking.interfaces;

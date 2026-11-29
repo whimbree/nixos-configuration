@@ -16,28 +16,24 @@ let
   enableAutoUpdate = true;
 in {
   microvm = {
-    mem = 512;
-    hotplugMem = 1024;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 1536;
     vcpu = 2;
 
-    shares = [
-      {
-        source = "/services/sftpgo";
-        mountPoint = "/services/sftpgo";
-        tag = "services-sftpgo";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/ocean/files/sftpgo";
-        mountPoint = "/ocean/files/sftpgo";
-        tag = "ocean-sftpgo";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-    ];
+    # /services/sftpgo on a disk image (scripts/vm-to-images), built from the old
+    # directory, which stays next to it; /ocean/files/sftpgo over NFS
+    # (bastion/vm-nfs.nix), below.
+    shares = [ ];
 
     volumes = [{
+      image = "/services/sftpgo.img";
+      mountPoint = "/services/sftpgo";
+      label = "sftpgo-state";
+      fsType = "ext4";
+      size = 8192;
+      autoCreate = false;
+    } {
       image = "containers-cache.img";
       mountPoint = "/var/lib/containers";
       size = 1024 * 10; # 10GB cache
@@ -45,6 +41,8 @@ in {
       autoCreate = true;
     }];
   };
+
+  homelab.nfsMounts.mounts."/ocean/files/sftpgo".export = "/ocean/files/sftpgo";
 
   networking.hostName = vmConfig.hostname;
   microvm.interfaces = networking.interfaces;

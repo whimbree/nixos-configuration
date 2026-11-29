@@ -13,6 +13,7 @@
     ./memory.nix
     ./persist.nix
     ./nas.nix
+    ./vm-nfs.nix
     ./tailscale.nix
     # ./cockpit.nix
     # ./virtualisation.nix

@@ -102,11 +102,12 @@ in {
   }) (lib.attrNames config.services.nginx.virtualHosts);
 
   microvm = {
-    # Preserve the pre-observability 3 GiB guest-visible startup allocation.
-    # microvm.nix adds hotpluggedMem to mem at boot.
-    mem = 1536;
-    hotplugMem = 2048;
-    hotpluggedMem = 1536;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix),
+    # with its Nix store on a disk image instead of the virtiofs share. Plain
+    # memory, the 1.5 + 1.5 GiB it had with hotplug.
+    hypervisor = "firecracker";
+    mem = 3072;
+    shares = [ ];
     vcpu = 2;
   };
 

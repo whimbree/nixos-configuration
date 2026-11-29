@@ -16,28 +16,24 @@ let
   enableAutoUpdate = true;
 in {
   microvm = {
-    mem = 512;
-    hotplugMem = 1024;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 1536;
     vcpu = 2;
 
-    shares = [
-      {
-        source = "/services/webdav";
-        mountPoint = "/services/webdav";
-        tag = "services-webdav";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/ocean/backup/duplicati";
-        mountPoint = "/ocean/backup/duplicati";
-        tag = "ocean-duplicati";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-    ];
+    # /services/webdav on a disk image (scripts/vm-to-images), built from the old
+    # directory, which stays next to it; /ocean/backup/duplicati over NFS
+    # (bastion/vm-nfs.nix), below.
+    shares = [ ];
 
     volumes = [{
+      image = "/services/webdav.img";
+      mountPoint = "/services/webdav";
+      label = "webdav-state";
+      fsType = "ext4";
+      size = 8192;
+      autoCreate = false;
+    } {
       image = "containers-cache.img";
       mountPoint = "/var/lib/containers";
       size = 1024 * 5; # 5GB cache
@@ -45,6 +41,8 @@ in {
       autoCreate = true;
     }];
   };
+
+  homelab.nfsMounts.mounts."/ocean/backup/duplicati".export = "/ocean/backup/duplicati";
 
   networking.hostName = vmConfig.hostname;
   microvm.interfaces = networking.interfaces;

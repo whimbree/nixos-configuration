@@ -74,6 +74,23 @@ let
     getVMsByHypervisor = hypervisor:
       lib.filterAttrs (_name: vm: vm.hypervisor == hypervisor) vmLib.getAllVMs;
 
+    # An NFS mount from bastion (10.0.0.0, the host end of every VM link) for
+    # fileSystems: data too large or too shared for a disk image
+    # (bastion/vm-nfs.nix, nas.nix).
+    nfsMount = export: { readOnly ? false }: {
+      device = "10.0.0.0:${export}";
+      fsType = "nfs";
+      options = [
+        (if readOnly then "ro" else "rw")
+        "nfsvers=4.2"
+        "rsize=1048576"
+        "wsize=1048576"
+        "hard"
+        "noatime"
+        "_netdev"
+      ];
+    };
+
     # Generate /etc/hosts entries as attrset (IP -> [hostname])
     mkHostsEntries = vms:
       lib.mapAttrs' (name: vm: {

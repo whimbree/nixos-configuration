@@ -22,29 +22,17 @@ in
   microvm = {
     # hotplugMem is additional capacity in microvm.nix. Keep it available for
     # operator hotplug, but do not start with it already attached.
-    mem = 8192;
+    # 5 GiB: ClickHouse is capped at 3.5 (observability-clickstack.nix).
+    mem = 5120;
     hotplugMem = 8192;
     hotpluggedMem = 0;
     vcpu = 4;
     balloon = true;
-    shares = [
-      # Defining any share replaces the mkDefault list from microvm-defaults,
-      # so the ro-store share must be repeated here.
-      {
-        source = "/nix/store";
-        mountPoint = "/nix/.ro-store";
-        tag = "ro-store";
-        proto = "virtiofs";
-      }
-      {
-        # Backup target only — never live database files (virtiofs is
-        # explicitly forbidden for live ClickHouse data).
-        source = observability.storage.backupHostPath;
-        mountPoint = "/var/lib/observability-backup";
-        tag = "obs-backup";
-        proto = "virtiofs";
-      }
-    ];
+    # No virtiofs (2026-11-29): the Nix store on a disk image, and the
+    # backup target over NFS (bastion/vm-nfs.nix), below, so the VM's memory
+    # is unshared and freed guest memory goes back to the host. It stays on
+    # cloud-hypervisor for ClickHouse's zvol with direct I/O.
+    shares = [ ];
     volumes = [
       {
         # Created and formatted by the operator; never auto-create a host file
@@ -92,6 +80,10 @@ in
       }
     ];
   };
+
+  # Backup target only, never live database files.
+  homelab.nfsMounts.mounts."/var/lib/observability-backup".export =
+    observability.storage.backupHostPath;
 
   networking.hostName = vmConfig.hostname;
   microvm.interfaces = networking.interfaces;
