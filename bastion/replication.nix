@@ -105,7 +105,9 @@ in {
         TimeoutStopSec = "15min";
         # megakill is a workstation: while it's off, skip the run quietly
         # (gatus reports it down; copy-freshness reports a stale copy).
-        ExecCondition = "${pkgs.coreutils}/bin/timeout 10 ${pkgs.bash}/bin/bash -c '</dev/tcp/${megakill.address}/22'";
+        # "+": outside the module's sandbox (its chroot, RootDirectory=), which the
+        # check couldn't start in ("Failed at step CHDIR"), so the job never ran.
+        ExecCondition = "+${pkgs.coreutils}/bin/timeout 10 ${pkgs.bash}/bin/bash -c '</dev/tcp/${megakill.address}/22'";
       };
     };
   };
