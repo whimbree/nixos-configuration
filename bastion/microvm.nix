@@ -68,5 +68,11 @@ in {
   networking.hosts = vmLib.mkHostsEntries vmLib.getAllVMs;
 
   # Secrets directory for VMs
-  systemd.tmpfiles.rules = [ "d /var/lib/microvm-secrets 0700 root root -" ];
+  systemd.tmpfiles.rules = [
+    "d /var/lib/microvm-secrets 0700 root root -"
+    # VM state on disk images instead of virtiofs (bastion/hosts/t1/airvpn-usa.nix):
+    # cloud-hypervisor runs as microvm and must open them read-write.
+    "z /microvms/airvpn-usa/tailscale.img 0600 microvm kvm -"
+    "z /microvms/airvpn-usa/wireguard.img 0600 microvm kvm -"
+  ];
 }
