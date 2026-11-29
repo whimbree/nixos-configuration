@@ -14,21 +14,32 @@ in {
     hotplugMem = 1024;
     vcpu = 2;
 
-    # Share VPN config from host
-    shares = [
+    # Its state on small disk images instead of virtiofs shares: with no
+    # virtiofs at all, cloud-hypervisor runs the VM's memory unshared
+    # (shared=off), so pages the guest frees go back to the host through the
+    # balloon (bastion/memory.nix). Built once from the old directories, which
+    # stay next to them:
+    #   mkfs.ext4 -q -d var/lib/tailscale -L usa-tailscale tailscale.img 64M
+    #   mkfs.ext4 -q -d etc/wireguard -L usa-wireguard wireguard.img 64M
+    # in /microvms/airvpn-usa (rpool/safe, so snapshotted and backed up).
+    # Owned by microvm through bastion/microvm.nix.
+    shares = [ ];
+    volumes = [
       {
-        source = "/microvms/airvpn-usa/var/lib/tailscale";
+        image = "/microvms/airvpn-usa/tailscale.img";
         mountPoint = "/var/lib/tailscale";
-        tag = "tailscale";
-        proto = "virtiofs";
-        securityModel = "none";
+        label = "usa-tailscale";
+        fsType = "ext4";
+        size = 64;
+        autoCreate = false;
       }
       {
-        source = "/microvms/airvpn-usa/etc/wireguard";
+        image = "/microvms/airvpn-usa/wireguard.img";
         mountPoint = "/etc/wireguard";
-        tag = "wireguard";
-        proto = "virtiofs";
-        securityModel = "none";
+        label = "usa-wireguard";
+        fsType = "ext4";
+        size = 64;
+        autoCreate = false;
       }
     ];
   };
