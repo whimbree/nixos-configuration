@@ -110,6 +110,26 @@ let
       alerts = [{ type = "ntfy"; failure-threshold = 30; }];
     })
   ];
+
+  # stupidvice watches this box from outside (stupidvice/gatus.nix); this
+  # watches it back: the host, and its ntfy, which carries alerts about us.
+  stupidvice = import ../../stupidvice/meta.nix;
+  stupidviceEndpoints = lib.optionals stupidvice.installed [
+    ((mkHostPing "stupidvice") // { url = "icmp://${stupidvice.tailnetIp}"; })
+    {
+      name = "ntfy (stupidvice)";
+      group = "infra";
+      url = "https://${stupidvice.publicName}/v1/health";
+      inherit interval;
+      client.dns-resolver = "tcp://1.1.1.1:53";
+      conditions = [
+        "[CONNECTED] == true"
+        "[STATUS] == 200"
+        "[CERTIFICATE_EXPIRATION] > 168h"
+      ];
+      alerts = ntfyAlert;
+    }
+  ];
 in {
   # ntfy publish token, decrypted from secrets/wheatley.yaml at activation and
   # rendered into a systemd EnvironmentFile (NTFY_TOKEN=...) under /run/secrets.
@@ -156,7 +176,7 @@ in {
         };
       };
 
-      endpoints = infraEndpoints ++ hostEndpoints ++ bastionExtraEndpoints
+      endpoints = infraEndpoints ++ hostEndpoints ++ stupidviceEndpoints ++ bastionExtraEndpoints
         ++ (map mkBastionEndpoint bastionDomains);
     };
   };
