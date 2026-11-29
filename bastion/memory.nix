@@ -16,10 +16,13 @@
   ];
 
   boot.kernel.sysctl = {
-    # Use zswap conservatively before the host is forced into synchronous
-    # reclaim. The previous value of 1 left 40 GiB of swap effectively idle
-    # during the build-induced memory-pressure event.
-    "vm.swappiness" = 20;
+    # Under pressure, compress idle memory (zswap) alongside trimming caches.
+    # At 20 the kernel kept tearing at the ZFS cache instead, and the host
+    # froze in that reclaim (2026-11-29) with the swap unused. Without
+    # pressure nothing is swapped at any value.
+    "vm.swappiness" = 60;
+    # Swap-ins come from compressed RAM: no readahead of neighbouring pages.
+    "vm.page-cluster" = 0;
 
     # Use the balanced kernel default. A value of 200 doubles the preference
     # for dentry/inode reclaim and adds lock work in shrink_slab, where the
