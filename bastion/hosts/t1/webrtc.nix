@@ -18,19 +18,13 @@ let
     else "${pkgs.dnsutils}/bin/dig +short myip.opendns.com @resolver1.opendns.com 2>/dev/null | ${pkgs.coreutils}/bin/tr -d '[:space:]'";
 in {
   microvm = {
-    mem = 1024;
-    hotplugMem = 2048;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 3072;
     vcpu = 2;
 
-    shares = [
-      {
-        source = "/services/fluxer/config";
-        mountPoint = "/fluxer-config";
-        tag = "fluxer-config";
-        proto = "virtiofs";
-        securityModel = "none";
-      }
-    ];
+    # fluxer's config (livekit.yaml) over NFS, read-only, below.
+    shares = [ ];
 
     volumes = [
       {
@@ -50,6 +44,11 @@ in {
       # The sops age-key volume (/etc/sops) is added automatically by
       # microvm-defaults.nix because webrtc has `sops = true` in vm-registry.nix.
     ];
+  };
+
+  homelab.nfsMounts.mounts."/fluxer-config" = {
+    export = "/services/fluxer/config";
+    readOnly = true;
   };
 
   networking.hostName = vmConfig.hostname;

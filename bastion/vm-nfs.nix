@@ -22,8 +22,14 @@ let
     { path = "/ocean/downloads/metube"; vm = "airvpn-switzerland"; fsid = 45; }
     { path = "/ocean/downloads/slskd"; vm = "airvpn-switzerland"; fsid = 46; }
   ];
+  # Read by both, written by neither: fluxer's config (livekit.yaml, ...).
+  readOnly = [
+    { path = "/services/fluxer/config"; vms = [ "fluxer" "webrtc" ]; fsid = 47; }
+  ];
 in {
   services.nfs.server.exports = lib.mkAfter (lib.concatMapStrings (e: ''
     ${e.path} ${ip e.vm}/32(rw,insecure,no_subtree_check,sync,no_root_squash,fsid=${toString e.fsid})
-  '') exports);
+  '') exports + lib.concatMapStrings (e: ''
+    ${e.path} ${lib.concatMapStringsSep " " (vm: "${ip vm}/32(ro,insecure,no_subtree_check,root_squash,fsid=${toString e.fsid})") e.vms}
+  '') readOnly);
 }
