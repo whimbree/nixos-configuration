@@ -33,7 +33,7 @@ let
       initrd.publicKey = pub "initrd";
     };
     routing.uplink = "eth1";
-  } // { forwards = [ ]; egress = [ ]; };
+  } // { forwards = [ ]; egressExcept = [ ]; };
 
   sopsStub = key: { lib, ... }: {
     options.sops.secrets = lib.mkOption {
