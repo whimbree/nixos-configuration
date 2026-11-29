@@ -214,8 +214,20 @@ in {
         check "${megakill.target}/$dataset"
       done
 
+      # Nextcloud's nightly database dump (bastion/hosts/t3/nextcloud.nix),
+      # which the snapshots above carry.
+      newest=$(find /services/nextcloud/db-dumps -maxdepth 1 -name 'nextcloud-*.sql.zst' \
+        -printf '%T@\n' 2>/dev/null | sort -n | tail -n 1 | cut -d. -f1)
+      if [ -z "$newest" ]; then
+        echo "NO DUMP: /services/nextcloud/db-dumps"
+        stale=1
+      elif [ $((now - newest)) -gt $((26 * 3600)) ]; then
+        echo "STALE: Nextcloud database dump, newest is $(((now - newest) / 3600)) hours old"
+        stale=1
+      fi
+
       [ "$stale" -eq 0 ] || exit 1
-      echo "all $checked copies are recent"
+      echo "all $checked copies are recent, and the Nextcloud dump"
     '';
   };
 }

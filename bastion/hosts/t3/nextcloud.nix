@@ -131,6 +131,43 @@ in {
     };
   };
 
+  # A nightly logical dump of the database, next to its data directory on
+  # rpool/safe/services/nextcloud, so the hourly snapshots and their copies
+  # (ocean, lake) carry it. The snapshots of the live data directory are only
+  # crash-consistent; a dump also survives a data directory that MariaDB
+  # won't open (corruption, a botched upgrade). Only the newest two are kept
+  # here; the snapshots keep older ones. bastion's copy-freshness alerts if
+  # the newest is over a day old. Restoring: docs/restore.md.
+  systemd.services.nextcloud-db-dump = {
+    description = "Dump Nextcloud's database";
+    after = [ "podman-nextcloud-mariadb.service" ];
+    requires = [ "podman-nextcloud-mariadb.service" ];
+    path = [ pkgs.podman pkgs.zstd pkgs.coreutils pkgs.findutils ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      set -euo pipefail
+      dir=/services/nextcloud/db-dumps
+      install -d -m 0755 "$dir"
+      out="$dir/nextcloud-$(date +%Y-%m-%dT%H%M).sql.zst"
+      # --single-transaction: a consistent view without locking Nextcloud out.
+      podman exec nextcloud-mariadb sh -c \
+          'mariadb-dump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --databases nextcloud' \
+        | zstd -q -T0 -10 -o "$out.partial"
+      # A dump that ends without its completion line was cut short.
+      zstd -dc "$out.partial" | tail -n 1 | grep -q '^-- Dump completed' \
+        || { echo "error: dump incomplete"; rm -f "$out.partial"; exit 1; }
+      chmod 0600 "$out.partial"
+      mv "$out.partial" "$out"
+      echo "wrote $out ($(du -h "$out" | cut -f1))"
+      ls -1t "$dir"/nextcloud-*.sql.zst | tail -n +3 | xargs -r rm -f
+    '';
+  };
+  systemd.timers.nextcloud-db-dump = {
+    wantedBy = [ "timers.target" ];
+    # Before 03:00's hourly snapshot.
+    timerConfig = { OnCalendar = "*-*-* 02:40:00"; Persistent = true; };
+  };
+
   systemd.services.podman-network-nextcloud = {
     description = "Create Nextcloud Podman network";
     wantedBy = [ "multi-user.target" ];
