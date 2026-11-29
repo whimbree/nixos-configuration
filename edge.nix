@@ -71,8 +71,9 @@ in
   #         DNAT (bastion/networking.nix forward-* services) to the LAN; CAA
   #         records; new house IP last (clone a new WAN MAC), so every old DNS
   #         record points nowhere.
-  #  Later: CrowdSec on the relay (optional); a second relay (Miami) with two
-  #  A records; ntfy + gatus on the Miami box.
+  #  Later: CrowdSec on the relay (optional); the Miami box (stupidvice/) is
+  #  built and tested with its ntfy + gatus, waiting to be installed
+  #  (docs/stupidvice.md); as a second relay later, with two A records.
 
   # Served by the gateway VM. Matches the apex and every subdomain.
   domains = [
