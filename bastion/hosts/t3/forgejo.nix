@@ -9,16 +9,22 @@ let
   };
 in {
   microvm = {
-    mem = 1024;
-    hotplugMem = 2048;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 3072;
     vcpu = 2;
 
-    shares = [{
-      source = "/microvms/forgejo/var/lib/forgejo";
+    # Its data on a disk image instead of a virtiofs share (scripts/vm-to-images),
+    # built from the old directory, which stays next to it; in
+    # /microvms/forgejo (rpool/safe, so snapshotted and backed up).
+    shares = [ ];
+    volumes = [{
+      image = "/microvms/forgejo/forgejo.img";
       mountPoint = "/var/lib/forgejo";
-      tag = "forgejo-data";
-      proto = "virtiofs";
-      securityModel = "mapped-xattr";
+      label = "forgejo-data";
+      fsType = "ext4";
+      size = 51200;
+      autoCreate = false;
     }];
   };
 
@@ -28,8 +34,6 @@ in {
 
   services.forgejo = {
     enable = true;
-    # sqlite lives on the virtiofs share; virtiofsd runs with --allow-mmap
-    # (microvm-defaults.nix) so mmap-based DB access works.
     database.type = "sqlite3";
     lfs.enable = true;
 
