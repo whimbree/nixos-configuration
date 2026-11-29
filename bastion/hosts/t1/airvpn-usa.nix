@@ -10,11 +10,23 @@ let
   };
 in {
   microvm = {
-    # Plain memory, no virtio-mem hotplug: testing whether cloud-hypervisor
-    # returns pages the guest frees (balloon free page reporting) only from
-    # boot memory. Same total as before (512 + 1024).
+    # Firecracker pilot (2026-11-29): its device model is the smallest, and
+    # this VM needs nothing it lacks (no virtiofs, no passthrough). Plain
+    # memory: Firecracker has no memory hotplug.
+    hypervisor = "firecracker";
     mem = 1536;
     hotplugMem = 0;
+    # microvm.nix refuses its balloon option for Firecracker, so the balloon
+    # goes straight into Firecracker's config instead: pages the guest
+    # frees go back to the host (free page reporting), and the host can
+    # inflate it under pressure; it gives way when the guest runs short.
+    balloon = false;
+    firecracker.extraConfig.balloon = {
+      amount_mib = 0;
+      deflate_on_oom = true;
+      free_page_reporting = true;
+      stats_polling_interval_s = 0;
+    };
     vcpu = 2;
 
     # Its state on small disk images instead of virtiofs shares: with no
