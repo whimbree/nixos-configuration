@@ -65,8 +65,13 @@
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBrGLqe44/P8mmy9AwOSDoYwZ5AfppwGW1WLptSbqO9M bree@bastion"
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH+baB6WxRgTBFQLoNNcw706A5Egd3gS5hCWl0nMDE+q bree@megakill"
       ];
-      hostKeys =
-        [ "/etc/ssh/ssh_host_ed25519_key" "/etc/ssh/ssh_host_rsa_key" ];
+      # Its own key, not the system's: initrd secrets sit unencrypted on
+      # /boot, and the system's host key is also wheatley's sops identity
+      # (wheatley/sops.nix). Created once on wheatley:
+      #   sudo install -d -m 700 /persist/etc/secrets/initrd
+      #   sudo ssh-keygen -t ed25519 -N "" -C root@wheatley-initrd \
+      #     -f /persist/etc/secrets/initrd/ssh_host_ed25519_key
+      hostKeys = [ "/persist/etc/secrets/initrd/ssh_host_ed25519_key" ];
     };
   };
 }
