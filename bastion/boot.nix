@@ -107,4 +107,11 @@
     dns = [ "1.1.1.1" "9.9.9.9" ];
     linkConfig.RequiredForOnline = "routable";
   };
+  # networkd resolves the relay's name through glibc, which reads
+  # resolv.conf, not resolved; the initrd has none, so glibc asked
+  # 127.0.0.1, and on 2026-11-29 the unlock tunnel never came up.
+  boot.initrd.systemd.contents."/etc/resolv.conf".text = ''
+    nameserver 1.1.1.1
+    nameserver 9.9.9.9
+  '';
 }
