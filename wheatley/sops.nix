@@ -9,9 +9,7 @@
   # activation -- at that point /etc/ssh is the wiped, empty root dir. /persist
   # is mounted back in initrd (neededForBoot), so the key is available there.
   sops.defaultSopsFile = ../secrets/wheatley.yaml;
-  # .new: the replacement host key, until it is swapped in (.sops.yaml).
   sops.age.sshKeyPaths = [
     "/persist/etc/ssh/ssh_host_ed25519_key"
-    "/persist/etc/ssh/ssh_host_ed25519_key.new"
   ];
 }

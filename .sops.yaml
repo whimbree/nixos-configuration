@@ -25,10 +25,8 @@ keys:
   - &megakill  age1a8xvjlqu8n8tfnyeazszjpczmlc6rnz37nnax8an6w0ddsnplpdqwjh8ge
   # ssh-to-age of wheatley's host key:
   #   ssh-keyscan -t ed25519 wheatley | grep ssh-ed25519 | awk '{print $2,$3}' | ssh-to-age
-  - &wheatley  age1rpxvumqc4rpj6eyt7n0f7qc4uugawtpetsm79cl4ensxlzpz5cqq07x7jh
-  # wheatley's new host key (2026-11-29), replacing the one above, which sat
-  # unencrypted in its initrds on /boot. Both until the swap is done.
-  - &wheatley-new age1nv0qr6jazkse5gde84xlgayujegznarjq0uftc44uxx6nq7x05kqmc8kku
+  # (Replaced 2026-11-29: the previous key had sat unencrypted in its initrds.)
+  - &wheatley  age1nv0qr6jazkse5gde84xlgayujegznarjq0uftc44uxx6nq7x05kqmc8kku
   # ssh-to-age of bastion's host key: run on bastion:
   #   ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub
   - &bastion   age1ywl4keey3yytwurq70p608et9mxv7dhqwa2srsuf35qps7cp0v5shkmtqw
@@ -49,7 +47,6 @@ creation_rules:
           - *admin
           - *recovery
           - *wheatley
-          - *wheatley-new
 
   - path_regex: secrets/atlas\.yaml$
     key_groups:
