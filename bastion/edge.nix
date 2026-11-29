@@ -203,6 +203,10 @@ in
         description = "Hand the unlock tunnel's key to networkd";
         wantedBy = [ "systemd-networkd.service" ];
         before = [ "systemd-networkd.service" ];
+        # The key is one of the initrd secrets, copied into place by this
+        # unit; without the ordering it raced it, and lost on bastion.
+        after = [ "initrd-nixos-copy-secrets.service" ];
+        requires = [ "initrd-nixos-copy-secrets.service" ];
         unitConfig.DefaultDependencies = false;
         serviceConfig = {
           Type = "oneshot";
