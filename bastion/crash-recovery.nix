@@ -7,9 +7,13 @@
 # when bastion stops answering.
 {
   # The chipset's SP5100 TCO watchdog: systemd pets it, and if the kernel or
-  # PID 1 stops for a minute, the hardware resets the machine.
+  # PID 1 stops for 10 minutes, the hardware resets the machine.
   # RebootWatchdogSec (default 10min) covers a shutdown that hangs.
-  systemd.settings.Manager.RuntimeWatchdogSec = "60s";
+  # Not shorter: at 60s it reset bastion four times on 2026-11-29 (reset
+  # reason "hardware watchdog timer expired", nothing in the logs), during
+  # stalls under load that bastion had come out of by itself for the two
+  # weeks before, without it.
+  systemd.settings.Manager.RuntimeWatchdogSec = "10min";
 
   # After a panic, reboot in 30 seconds instead of sitting there; and treat
   # an oops as a panic, since a kernel that oopsed (in ZFS, KVM, a driver)
@@ -17,11 +21,9 @@
   boot.kernelParams = [ "panic=30" ];
   boot.kernel.sysctl."kernel.panic_on_oops" = 1;
 
-  # A stalled kernel (RCU stall, soft lockup) panics too, so it leaves its
-  # report in pstore before the reboot. Without this, the freezes of
-  # 2026-11-29 ran until the watchdog cut in and left no trace.
-  boot.kernel.sysctl."kernel.panic_on_rcu_stall" = 1;
-  boot.kernel.sysctl."kernel.softlockup_panic" = 1;
+  # Stalls (RCU stall, soft lockup) are reported in the journal, not
+  # panicked on: under load they pass, and a panic would turn each into a
+  # reboot and a passphrase prompt.
 
   # Panic and oops logs the kernel saved in EFI variables (efi_pstore) are
   # moved into the journal on the next boot, which survives reboots
