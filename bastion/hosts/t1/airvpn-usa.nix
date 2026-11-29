@@ -10,8 +10,11 @@ let
   };
 in {
   microvm = {
-    mem = 512;
-    hotplugMem = 1024;
+    # Plain memory, no virtio-mem hotplug: testing whether cloud-hypervisor
+    # returns pages the guest frees (balloon free page reporting) only from
+    # boot memory. Same total as before (512 + 1024).
+    mem = 1536;
+    hotplugMem = 0;
     vcpu = 2;
 
     # Its state on small disk images instead of virtiofs shares: with no
