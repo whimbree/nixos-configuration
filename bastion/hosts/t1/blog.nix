@@ -16,8 +16,11 @@ let
   enableAutoUpdate = true;
 in {
   microvm = {
-    mem = 512;
-    hotplugMem = 512;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix),
+    # with its Nix store on a disk image instead of the virtiofs share.
+    hypervisor = "firecracker";
+    mem = 1024;
+    shares = [ ];
     vcpu = 2;
 
     volumes = [{

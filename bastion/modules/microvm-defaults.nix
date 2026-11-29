@@ -5,6 +5,7 @@ let
   vmLib = import ../lib/vm-lib.nix { inherit lib; };
   vmConfig = vmLib.getAllVMs.${vmName};
   observabilityEnabled = vmConfig.observability;
+  firecracker = config.microvm.hypervisor == "firecracker";
 in {
   boot = {
     # Don't need GRUB in VMs
@@ -71,14 +72,30 @@ in {
     # error -22"), so the store disk never appears and boot stalls in initrd.
     storeDiskDirect = false;
 
-    # Default hypervisor
+    # Default hypervisor. VMs without virtiofs move to Firecracker (smallest
+    # device model; returns freed guest memory to the host almost exactly,
+    # airvpn-usa pilot 2026-11-29) with hypervisor = "firecracker".
     hypervisor = lib.mkDefault "cloud-hypervisor";
 
     # Default resource allocation (can be overridden per VM)
     mem = lib.mkDefault 512;
-    hotplugMem = lib.mkDefault 1024;
+    # Firecracker has no memory hotplug: plain memory there.
+    hotplugMem = lib.mkDefault (if firecracker then 0 else 1024);
     vcpu = lib.mkDefault 2;
-    balloon = lib.mkDefault true;
+    # microvm.nix refuses its balloon option for Firecracker, so there the
+    # balloon goes straight into Firecracker's config (below).
+    balloon = lib.mkDefault (!firecracker);
+    # Pages the guest frees go back to the host (free page reporting); the
+    # host can inflate it under pressure, and it gives way when the guest
+    # runs short.
+    firecracker.extraConfig = lib.mkIf firecracker {
+      balloon = {
+        amount_mib = 0;
+        deflate_on_oom = true;
+        free_page_reporting = true;
+        stats_polling_interval_s = 0;
+      };
+    };
 
     # NOTE: Disabled for now since it slows down microvm restart time
     # # vsock for systemd-notify (cloud-hypervisor). CIDs 0-2 are reserved,
