@@ -26,15 +26,17 @@
     # failed build's kernel trace was already stalled.
     "vm.vfs_cache_pressure" = 100;
 
-    # Reserves 512 MB free and sets the min watermark that low/high derive from.
+    # Reserves 1 GiB free and sets the min watermark that low/high derive from.
+    # 1 GiB since 2026-11-29: at 512 MB, ZFS writes from the VMs fell into
+    # direct reclaim (shrink_slab via arc_read) and froze the host for minutes.
     # Too high starves working set and triggers false direct reclaim; too low and
     # kswapd can't service atomic allocations under pressure.
-    "vm.min_free_kbytes" = 524288;
+    "vm.min_free_kbytes" = 1048576;
 
-    # Keep kswapd ahead of short VM/build allocation bursts. A 1% watermark
+    # Keep kswapd ahead of short VM/build allocation bursts. A 2% watermark
     # distance gives background reclaim more time before allocating tasks must
     # enter direct reclaim. Default: 10 (0.1%); units are 1/10000 of RAM.
-    "vm.watermark_scale_factor" = 100;
+    "vm.watermark_scale_factor" = 200;
 
     # Marginal on a ZFS host since ZFS bypasses page cache for writes.
     # Low values limit dirty page pileup on non-ZFS paths (ext4, tmpfs)

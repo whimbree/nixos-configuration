@@ -38,7 +38,9 @@
 
   # ZFS ARC tuning. Bootloader/LUKS/hardware kernel params live in boot.nix.
   boot.kernelParams = [
-    "zfs.zfs_arc_min=4294967296" # ZFS Min ARC Size 4GB
+    # 1 GiB, not 4: under memory pressure ARC must be able to shrink well
+    # below its ceiling (2026-11-29 freezes, bastion/memory.nix).
+    "zfs.zfs_arc_min=1073741824" # ZFS Min ARC Size 1GB
     # With all 18 MicroVMs warm, ARC naturally retreated to about 12 GiB only
     # after direct reclaim. Make that the ceiling so it does not first grow to
     # 16 GiB and leave the host with only 3-4 GiB of available memory.
