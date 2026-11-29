@@ -18,25 +18,35 @@ let
   enableAutoUpdate = false;
 in {
   microvm = {
-    mem = 2048;
-    hotplugMem = 2048;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 4096;
     vcpu = 2;
 
-    shares = [{
-      source = "/services/fluxer";
-      mountPoint = "/services/fluxer";
-      tag = "services-fluxer";
-      proto = "virtiofs";
-      securityModel = "mapped-xattr";
-    }];
+    # /services/fluxer on a disk image (scripts/vm-to-images), built from the
+    # old directory, which stays next to it. Its config stays on bastion and
+    # comes over NFS, read-only, on top (webrtc reads it too).
+    shares = [ ];
 
     volumes = [{
+      image = "/services/fluxer.img";
+      mountPoint = "/services/fluxer";
+      label = "fluxer-state";
+      fsType = "ext4";
+      size = 4096;
+      autoCreate = false;
+    } {
       image = "containers-cache.img";
       mountPoint = "/var/lib/containers";
       size = 1024 * 40;
       fsType = "ext4";
       autoCreate = true;
     }];
+  };
+
+  homelab.nfsMounts.mounts."/services/fluxer/config" = {
+    export = "/services/fluxer/config";
+    readOnly = true;
   };
 
   networking.hostName = vmConfig.hostname;
