@@ -44,7 +44,9 @@
     # With all 18 MicroVMs warm, ARC naturally retreated to about 12 GiB only
     # after direct reclaim. Make that the ceiling so it does not first grow to
     # 16 GiB and leave the host with only 3-4 GiB of available memory.
-    "zfs.zfs_arc_max=12884901888" # ZFS Max ARC Size 12GB
+    # 8 GiB since 2026-11-29: at 12, with the VMs warm, the host had about
+    # 2 GiB available and fell into direct reclaim (bastion/memory.nix).
+    "zfs.zfs_arc_max=8589934592" # ZFS Max ARC Size 8GB
   ];
 
   boot.extraModprobeConfig = ''
