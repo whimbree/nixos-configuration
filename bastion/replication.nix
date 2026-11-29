@@ -1,5 +1,5 @@
 # Copies kept on ocean: this box's SSD, so a dead SSD can be rebuilt from here,
-# and wheatley, which keeps no copy of its own.
+# wheatley, which keeps no copy of its own, and megakill's SSD.
 #
 # Only snapshots taken by sanoid are sent; nothing on a target is ever rolled
 # back or deleted by syncoid, and sanoid prunes the copies under the "replica"
@@ -29,10 +29,20 @@ let
     datasets = [ "home" "persist" "services" ];
   };
 
+  # megakill's SSD. megakill keeps a copy on its own lake pool; this one
+  # survives losing megakill altogether. Pulled from megakill itself (its
+  # key, megakill/replication.nix, can only list and send), not from lake.
+  megakill = {
+    address = "100.64.0.10";
+    source = "syncoid-send@100.64.0.10:rpool/safe";
+    target = "ocean/backup/megakill/rpool/safe";
+    datasets = [ "home" "persist" "services" ];
+  };
+
   # Kept in /persist so it survives the root rollback. Created once by hand:
   #   sudo -u syncoid ssh-keygen -t ed25519 -N "" -C syncoid@bastion \
   #     -f /persist/var/lib/syncoid/wheatley_ed25519
-  # and its .pub goes in wheatley/backup.nix.
+  # and its .pub goes in wheatley/backup.nix and megakill/replication.nix.
   home = "/persist/var/lib/syncoid";
 
   commonArgs = [
@@ -81,10 +91,30 @@ in {
       # zfs allow/unallow can wait minutes for a busy pool (megakill/replication.nix).
       service.serviceConfig.TimeoutStopSec = "15min";
     };
+
+    # Pulled the same way, with the same key (megakill/replication.nix).
+    commands."megakill-to-ocean" = {
+      inherit (megakill) source target;
+      recursive = true;
+      sshKey = "${home}/wheatley_ed25519";
+      sendOptions = "L c";
+      recvOptions = "u";
+      extraArgs = commonArgs ++ [ "--compress=none" ];
+      service.unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
+      service.serviceConfig = {
+        TimeoutStopSec = "15min";
+        # megakill is a workstation: while it's off, skip the run quietly
+        # (gatus reports it down; copy-freshness reports a stale copy).
+        ExecCondition = "${pkgs.coreutils}/bin/timeout 10 ${pkgs.bash}/bin/bash -c '</dev/tcp/${megakill.address}/22'";
+      };
+    };
   };
   # Not at the same time as the SSD copy.
   systemd.timers.syncoid-wheatley-to-ocean.timerConfig.OnCalendar =
     lib.mkForce "*-*-* *:30:00";
+  # After megakill's sanoid at :00, apart from the other two.
+  systemd.timers.syncoid-megakill-to-ocean.timerConfig.OnCalendar =
+    lib.mkForce "*-*-* *:45:00";
 
   users.users.syncoid.home = lib.mkForce home;
   systemd.tmpfiles.rules = [ "d ${home} 0700 syncoid syncoid -" ];
@@ -114,8 +144,13 @@ in {
     publicKey =
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJiWe9KUzjAK7beHEMySLnUcZw7gKDUgA3vRHp7Y098a";
   };
+  programs.ssh.knownHosts.megakill = {
+    hostNames = [ "megakill" "megakill.whimsy.ts" megakill.address ];
+    publicKey =
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFDXt0ZtDZKy4R9hLbiVIqyMVxnFMDtL7iJQu5PMqK3O";
+  };
 
-  services.sanoid.datasets = lib.genAttrs [ ssd.target wheatley.target ] (_: {
+  services.sanoid.datasets = lib.genAttrs [ ssd.target wheatley.target megakill.target ] (_: {
     useTemplate = [ "replica" ];
     recursive = true;
     processChildrenOnly = true;
@@ -171,6 +206,12 @@ in {
 
       for dataset in ${lib.concatStringsSep " " wheatley.datasets}; do
         check "${wheatley.target}/$dataset"
+      done
+
+      # megakill may be off for a while; a day's grace.
+      max_age=$((26 * 3600))
+      for dataset in ${lib.concatStringsSep " " megakill.datasets}; do
+        check "${megakill.target}/$dataset"
       done
 
       [ "$stale" -eq 0 ] || exit 1

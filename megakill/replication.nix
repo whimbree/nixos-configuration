@@ -141,6 +141,20 @@ in {
     "Z ${home} - syncoid syncoid -"
   ];
 
+  # bastion pulls a third copy of the SSD to ocean (bastion/replication.nix),
+  # so losing megakill outright doesn't lose it. Its key can only list and
+  # send these snapshots, from bastion's Tailscale address.
+  homelab.syncoidSend = {
+    enable = true;
+    datasets = [ local.source ];
+    # Private half: bastion:/persist/var/lib/syncoid/wheatley_ed25519
+    # (bastion's one syncoid pull key, named for its first use).
+    clients.bastion = {
+      key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKZPIWWqQmirTyq4oKMOEbwJ+MI2zQ/E3gob6EkGbmfC syncoid@bastion";
+      address = "100.64.0.4";
+    };
+  };
+
   services.sanoid.datasets = lib.genAttrs [ ssd.target ocean.target local.target ] (_: {
     useTemplate = [ "replica" ];
     recursive = true;
