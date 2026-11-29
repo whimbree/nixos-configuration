@@ -38,64 +38,23 @@ let
   enableAutoUpdate = true;
 in {
   microvm = {
-    mem = 2048;
-    hotplugMem = 4096;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 6144;
     vcpu = 4;
 
-    # Share VPN config from host
-    shares = [
-      {
-        source = "/microvms/airvpn-switzerland/var/lib/tailscale";
-        mountPoint = "/var/lib/tailscale";
-        tag = "tailscale";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-switzerland/etc/wireguard";
-        mountPoint = "/etc/wireguard";
-        tag = "wireguard";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-switzerland/var/slskd";
-        mountPoint = "/var/lib/slskd";
-        tag = "var-slskd";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/ocean/downloads/metube";
-        mountPoint = "/metube";
-        tag = "downloads-metube";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/ocean/downloads/slskd";
-        mountPoint = "/downloads/slskd";
-        tag = "downloads-slskd";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/blockchain/monerod";
-        mountPoint = "/var/lib/monero";
-        tag = "blockchain-monero";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-switzerland/var/lib/invidious";
-        mountPoint = "/var/lib/invidious";
-        tag = "var-invidious";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-    ];
+    # Its state on disk images (scripts/vm-to-images), one per directory it
+    # shared until then, built from them; they stay next to the images. The
+    # Monero blockchain (LMDB, can't go on NFS) on a sparse image on its own
+    # dataset, rpool/local/blockchain. Downloads over NFS (bastion/vm-nfs.nix).
+    shares = [ ];
 
     volumes = [
+      { image = "/microvms/airvpn-switzerland/tailscale.img"; mountPoint = "/var/lib/tailscale"; label = "ch-tailscale"; fsType = "ext4"; size = 64; autoCreate = false; }
+      { image = "/microvms/airvpn-switzerland/wireguard.img"; mountPoint = "/etc/wireguard"; label = "ch-wireguard"; fsType = "ext4"; size = 64; autoCreate = false; }
+      { image = "/microvms/airvpn-switzerland/slskd.img"; mountPoint = "/var/lib/slskd"; label = "ch-slskd"; fsType = "ext4"; size = 1024; autoCreate = false; }
+      { image = "/microvms/airvpn-switzerland/invidious.img"; mountPoint = "/var/lib/invidious"; label = "ch-invidious"; fsType = "ext4"; size = 4096; autoCreate = false; }
+      { image = "/blockchain/monerod.img"; mountPoint = "/var/lib/monero"; label = "ch-monerod"; fsType = "ext4"; size = 614400; autoCreate = false; }
       {
         image = "invidious-companion-cache.img";
         mountPoint = "/var/cache/invidious-companion";
@@ -111,6 +70,11 @@ in {
         autoCreate = true;
       }
     ];
+  };
+
+  homelab.nfsMounts.mounts = {
+    "/metube".export = "/ocean/downloads/metube";
+    "/downloads/slskd".export = "/ocean/downloads/slskd";
   };
 
   networking.hostName = vmConfig.hostname;

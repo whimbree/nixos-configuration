@@ -19,6 +19,8 @@ let
     { path = "/ocean/services/immich"; vm = "immich"; fsid = 42; }
     { path = "/ocean/services/nextcloud"; vm = "nextcloud"; fsid = 43; }
     { path = "/ocean/backup/observability"; vm = "observability"; fsid = 44; }
+    { path = "/ocean/downloads/metube"; vm = "airvpn-switzerland"; fsid = 45; }
+    { path = "/ocean/downloads/slskd"; vm = "airvpn-switzerland"; fsid = 46; }
   ];
 in {
   services.nfs.server.exports = lib.mkAfter (lib.concatMapStrings (e: ''

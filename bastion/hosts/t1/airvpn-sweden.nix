@@ -10,68 +10,24 @@ let
   };
 in {
   microvm = {
-    mem = 2048;
-    hotplugMem = 4096;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 6144;
     vcpu = 4;
 
-    # Share VPN config from host
-    shares = [
-      {
-        source = "/microvms/airvpn-sweden/var/lib/tailscale";
-        mountPoint = "/var/lib/tailscale";
-        tag = "tailscale";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-sweden/etc/wireguard";
-        mountPoint = "/etc/wireguard";
-        tag = "wireguard";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-sweden/var/lib/deluge";
-        mountPoint = "/var/lib/deluge";
-        tag = "deluge";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-sweden/var/lib/prowlarr";
-        mountPoint = "/var/lib/prowlarr";
-        tag = "prowlarr";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-sweden/var/lib/sonarr";
-        mountPoint = "/var/lib/sonarr";
-        tag = "sonarr";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-sweden/var/lib/radarr";
-        mountPoint = "/var/lib/radarr";
-        tag = "radarr";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-sweden/var/lib/lidarr";
-        mountPoint = "/var/lib/lidarr";
-        tag = "lidarr";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/microvms/airvpn-sweden/var/lib/jellyseerr";
-        mountPoint = "/var/lib/private/jellyseerr";
-        tag = "jellyseerr";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
+    # Its state on small disk images (scripts/vm-to-images), one per directory
+    # it shared until then, built from them; they stay next to the images in
+    # /microvms/airvpn-sweden (rpool/safe). Media and downloads come over NFS.
+    shares = [ ];
+    volumes = [
+      { image = "/microvms/airvpn-sweden/tailscale.img"; mountPoint = "/var/lib/tailscale"; label = "se-tailscale"; fsType = "ext4"; size = 64; autoCreate = false; }
+      { image = "/microvms/airvpn-sweden/wireguard.img"; mountPoint = "/etc/wireguard"; label = "se-wireguard"; fsType = "ext4"; size = 64; autoCreate = false; }
+      { image = "/microvms/airvpn-sweden/deluge.img"; mountPoint = "/var/lib/deluge"; label = "se-deluge"; fsType = "ext4"; size = 1024; autoCreate = false; }
+      { image = "/microvms/airvpn-sweden/prowlarr.img"; mountPoint = "/var/lib/prowlarr"; label = "se-prowlarr"; fsType = "ext4"; size = 1024; autoCreate = false; }
+      { image = "/microvms/airvpn-sweden/sonarr.img"; mountPoint = "/var/lib/sonarr"; label = "se-sonarr"; fsType = "ext4"; size = 16384; autoCreate = false; }
+      { image = "/microvms/airvpn-sweden/radarr.img"; mountPoint = "/var/lib/radarr"; label = "se-radarr"; fsType = "ext4"; size = 32768; autoCreate = false; }
+      { image = "/microvms/airvpn-sweden/lidarr.img"; mountPoint = "/var/lib/lidarr"; label = "se-lidarr"; fsType = "ext4"; size = 4096; autoCreate = false; }
+      { image = "/microvms/airvpn-sweden/jellyseerr.img"; mountPoint = "/var/lib/private/jellyseerr"; label = "se-jellyseerr"; fsType = "ext4"; size = 256; autoCreate = false; }
     ];
   };
 

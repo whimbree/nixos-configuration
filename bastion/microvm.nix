@@ -74,5 +74,6 @@ in {
     # hypervisor runs as microvm and must open them read-write.
     "z /microvms/*/*.img 0600 microvm kvm -"
     "z /services/*.img 0600 microvm kvm -"
+    "z /blockchain/*.img 0600 microvm kvm -"
   ];
 }

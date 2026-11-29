@@ -91,7 +91,7 @@ done
 
 # 5. Ownership, from the tmpfiles rule (bastion/microvm.nix), which must
 # already be on this host: rebuild bastion first if it is not.
-systemd-tmpfiles --create --prefix=/microvms --prefix=/services
+systemd-tmpfiles --create --prefix=/microvms --prefix=/services --prefix=/blockchain
 for spec in "${specs[@]}"; do
   IFS='|' read -r _ image _ _ <<<"$spec"
   [ "$(stat -c %U "$image")" = microvm ] \
