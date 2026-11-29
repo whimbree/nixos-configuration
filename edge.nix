@@ -67,10 +67,10 @@ in
   #         and wildcard records within a minute. Then check that no served
   #         name still resolves to the house (explicit records at Porkbun
   #         wouldn't follow the wildcard), and that a call works.
-  #  5. [ ] Router (Asuswrt-Merlin): remove the port forwards; limit bastion's
-  #         DNAT (bastion/networking.nix forward-* services) to the LAN; CAA
-  #         records; new house IP last (clone a new WAN MAC), so every old DNS
-  #         record points nowhere.
+  #  5. [ ] Done 2026-11-28: the router's port forwards are off, bastion's
+  #         DNAT is limited to the LAN (19ccb78). Left: CAA records; a new
+  #         house IP last (clone a new WAN MAC), so every old DNS record
+  #         points nowhere -- after remote unlock is proven.
   #  Later: CrowdSec on the relay (optional); the Miami box (stupidvice/) is
   #  built and tested with its ntfy + gatus, waiting to be installed
   #  (docs/stupidvice.md); as a second relay later, with two A records.
