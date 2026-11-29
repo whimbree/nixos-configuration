@@ -36,7 +36,7 @@
   # opens cryptkey (disko.nix), whose key opens rpool; then
   # cryptkey is closed again. At boot, over SSH:
   #   ssh atlas-unlock        (megakill's ssh config; root@atlas.whimsical.cloud)
-  #   systemd-tty-ask-password-agent
+  # which goes straight to the passphrase prompt (modules/initrd-ssh-lockdown.nix),
   # or in BuyVM's VNC console.
   boot.initrd.systemd.storePaths = [ pkgs.cryptsetup ];
 
