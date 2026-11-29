@@ -88,28 +88,24 @@ let
   ];
 in {
   microvm = {
-    mem = 2048;
-    hotplugMem = 2048;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 4096;
     vcpu = 4;
 
-    shares = [
-      {
-        source = "/services/nextcloud";
-        mountPoint = "/services/nextcloud";
-        tag = "services-nextcloud";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/ocean/services/nextcloud";
-        mountPoint = "/ocean/services/nextcloud";
-        tag = "ocean-nextcloud";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-    ];
+    # /services/nextcloud (its database, config, caches) on a disk image
+    # (scripts/vm-to-images), built from the old directory, which stays next
+    # to it; the data, /ocean/services/nextcloud, over NFS (bastion/vm-nfs.nix), below.
+    shares = [ ];
 
     volumes = [{
+      image = "/services/nextcloud.img";
+      mountPoint = "/services/nextcloud";
+      label = "nextcloud-state";
+      fsType = "ext4";
+      size = 32768;
+      autoCreate = false;
+    } {
       image = "containers-cache.img";
       mountPoint = "/var/lib/containers";
       size = 1024 * 40; # 40GB cache
@@ -117,6 +113,8 @@ in {
       autoCreate = true;
     }];
   };
+
+  homelab.nfsMounts.mounts."/ocean/services/nextcloud".export = "/ocean/services/nextcloud";
 
   networking.hostName = vmConfig.hostname;
   microvm.interfaces = networking.interfaces;
@@ -132,8 +130,9 @@ in {
   };
 
   # A nightly logical dump of the database, next to its data directory on
-  # rpool/safe/services/nextcloud, so the hourly snapshots and their copies
-  # (ocean, lake) carry it. The snapshots of the live data directory are only
+  # ocean/services/nextcloud (over NFS; the database itself is on the VM's
+  # disk image, so bastion couldn't see dumps there), so its snapshots and
+  # megakill's copy carry it. The snapshots of the live data directory are only
   # crash-consistent; a dump also survives a data directory that MariaDB
   # won't open (corruption, a botched upgrade). Only the newest two are kept
   # here; the snapshots keep older ones. bastion's copy-freshness alerts if
@@ -146,7 +145,7 @@ in {
     serviceConfig.Type = "oneshot";
     script = ''
       set -euo pipefail
-      dir=/services/nextcloud/db-dumps
+      dir=/ocean/services/nextcloud/db-dumps
       install -d -m 0755 "$dir"
       out="$dir/nextcloud-$(date +%Y-%m-%dT%H%M).sql.zst"
       # --single-transaction: a consistent view without locking Nextcloud out.

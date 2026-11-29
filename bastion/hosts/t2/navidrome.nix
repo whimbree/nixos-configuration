@@ -9,27 +9,28 @@ let
   };
 in {
   microvm = {
-    mem = 512;
-    hotplugMem = 512;
+    # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 1024;
     vcpu = 2;
 
-    shares = [
-      {
-        source = "/microvms/navidrome/var/lib/navidrome";
-        mountPoint = "/var/lib/navidrome";
-        tag = "navidrome-data";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-      {
-        source = "/merged/media/music";
-        mountPoint = "/media/music";
-        tag = "media-music";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-        readOnly = true;
-      }
-    ];
+    # Its library on a disk image (scripts/vm-to-images), built from the old
+    # directory, which stays next to it; the music over NFS, read-only
+    # (nas.nix), below.
+    shares = [ ];
+    volumes = [{
+      image = "/microvms/navidrome/navidrome.img";
+      mountPoint = "/var/lib/navidrome";
+      label = "navidrome-data";
+      fsType = "ext4";
+      size = 16384;
+      autoCreate = false;
+    }];
+  };
+
+  homelab.nfsMounts = {
+    mounts."/media/music" = { export = "/export/media/music"; readOnly = true; };
+    requiredBy = [ "navidrome" ];
   };
 
   networking.hostName = vmConfig.hostname;

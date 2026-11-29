@@ -121,24 +121,25 @@ in
 {
   microvm = {
     # Quantum is tiny; the additional Selkies desktop needs more breathing
-    # room. Together with hotpluggedMem this gives the guest 2 GiB at boot.
-    mem = 1024;
-    hotplugMem = 1024;
+    # room. On Firecracker since 2026-11-29 (microvm-defaults.nix).
+    hypervisor = "firecracker";
+    mem = 2048;
     vcpu = 2;
 
-    # Only the small configuration/database tree uses virtiofs. The multi-TB
-    # data trees are mounted over NFS below.
-    shares = [
-      {
-        source = "/services/filebrowser";
-        mountPoint = "/services/filebrowser";
-        tag = "services-filebrowser";
-        proto = "virtiofs";
-        securityModel = "mapped-xattr";
-      }
-    ];
+    # The small configuration/database tree on a disk image
+    # (scripts/vm-to-images), built from the old directory, which stays next
+    # to it. The multi-TB data trees are mounted over NFS below.
+    shares = [ ];
 
     volumes = [
+      {
+        image = "/services/filebrowser.img";
+        mountPoint = "/services/filebrowser";
+        label = "filebrowser";
+        fsType = "ext4";
+        size = 8192;
+        autoCreate = false;
+      }
       {
         image = "containers-cache.img";
         mountPoint = "/var/lib/containers";

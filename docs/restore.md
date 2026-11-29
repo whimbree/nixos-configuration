@@ -10,7 +10,7 @@ alert if any copy is over three hours old (a day for megakill).
 |---|---|---|
 | bastion SSD: `rpool/safe` (services, microvms, persist, home) | bastion | `ocean/backup/bastion/rpool/safe`, `lake/backup/bastion/rpool/safe` |
 | bastion ocean: services, nas, files, public, backup/duplicati | bastion | `lake/backup/bastion/ocean/...` |
-| Nextcloud database, as nightly dumps | `rpool/safe/services/nextcloud/db-dumps` | inside the two SSD copies above |
+| Nextcloud database, as nightly dumps | `ocean/services/nextcloud/db-dumps` (since 2026-11-29; before, `rpool/safe/services/nextcloud/db-dumps`) | in the snapshots of ocean/services and megakill's copy |
 | wheatley `rpool/safe` | wheatley | `ocean/backup/wheatley/rpool/safe` |
 | megakill `rpool/safe` (home, persist, services) | megakill | `lake/backup/megakill/rpool/safe`, `ocean/backup/megakill/rpool/safe` |
 | atlas | atlas | snapshots only; it holds little (`atlas/backup.nix`) |
@@ -83,7 +83,7 @@ To restore it for real, in the nextcloud VM (linuxserver's image has `occ`):
 
     # on the VM
     sudo podman exec nextcloud occ maintenance:mode --on
-    zstd -dc /services/nextcloud/db-dumps/nextcloud-<date>.sql.zst \
+    zstd -dc /ocean/services/nextcloud/db-dumps/nextcloud-<date>.sql.zst \
       | sudo podman exec -i nextcloud-mariadb sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD"'
     sudo podman exec nextcloud occ maintenance:mode --off
 

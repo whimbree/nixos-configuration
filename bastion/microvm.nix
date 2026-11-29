@@ -73,5 +73,6 @@ in {
     # VM state on disk images instead of virtiofs (scripts/vm-to-images): the
     # hypervisor runs as microvm and must open them read-write.
     "z /microvms/*/*.img 0600 microvm kvm -"
+    "z /services/*.img 0600 microvm kvm -"
   ];
 }

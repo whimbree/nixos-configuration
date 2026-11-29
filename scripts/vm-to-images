@@ -6,7 +6,8 @@
 #   sudo scripts/vm-to-images <vm> [<dir>=<image>:<label>:<size> ...]
 #
 #   <dir>    directory on the host the VM shared until now
-#   <image>  image file to create, next to it under /microvms/<vm>
+#   <image>  image file to create: an absolute path (e.g. /services/x.img),
+#            or a name under /microvms/<vm>; never inside <dir>
 #   <label>  ext4 label the config mounts it by (at most 16 characters)
 #   <size>   image size, e.g. 64M or 2G
 #
@@ -19,7 +20,7 @@
 #
 # What it does, stopping at the first problem:
 #   1. checks everything first: directories exist, images don't, sizes fit
-#   2. snapshots /microvms/<vm> (when it is its own dataset)
+#   2. snapshots every ZFS dataset holding a <dir>
 #   3. stops the VM
 #   4. builds each image from its directory (mkfs.ext4 -d: ownership and
 #      permissions kept); the directories are left untouched
@@ -52,6 +53,7 @@ for arg in "$@"; do
   case $image in /*) ;; *) image=$base/$image ;; esac
   [ -d "$dir" ] || die "not a directory: $dir"
   [ ! -e "$image" ] || die "already exists: $image"
+  case $image in "$dir"/*) die "$image is inside $dir" ;; esac
   [ ${#label} -le 16 ] || die "label longer than 16 characters: $label"
   used=$(du -sb "$dir" | cut -f1)
   # Leave room for the filesystem's own overhead and for growth.
@@ -61,16 +63,20 @@ for arg in "$@"; do
   specs+=("$dir|$image|$label|$size")
 done
 
-# 2. Snapshot.
-# Mounted through fileSystems, so mountpoint=legacy: ask the mount table.
-if [ "$(findmnt -n -o FSTYPE --mountpoint "$base" 2>/dev/null)" = zfs ]; then
-  dataset=$(findmnt -n -o SOURCE --mountpoint "$base")
-  snap="$dataset@pre-vm-to-images-$(date +%Y%m%d-%H%M%S)"
-  zfs snapshot "$snap"
-  echo "snapshot: $snap"
-elif [ ${#specs[@]} -gt 0 ]; then
-  die "$base is not its own dataset; snapshot it yourself first"
-fi
+# 2. Snapshot every dataset a directory lives on (ours are mounted through
+# fileSystems, mountpoint=legacy, so ask the mount table).
+declare -A datasets=()
+for spec in "${specs[@]}"; do
+  IFS='|' read -r dir _ _ _ <<<"$spec"
+  [ "$(findmnt -n -o FSTYPE --target "$dir")" = zfs ] \
+    || die "$dir is not on ZFS; snapshot it yourself first"
+  datasets[$(findmnt -n -o SOURCE --target "$dir")]=1
+done
+stamp=$(date +%Y%m%d-%H%M%S)
+for dataset in "${!datasets[@]}"; do
+  zfs snapshot "$dataset@pre-vm-to-images-$stamp"
+  echo "snapshot: $dataset@pre-vm-to-images-$stamp"
+done
 
 # 3. Stop.
 echo "stopping $vm"
@@ -85,7 +91,7 @@ done
 
 # 5. Ownership, from the tmpfiles rule (bastion/microvm.nix), which must
 # already be on this host: rebuild bastion first if it is not.
-systemd-tmpfiles --create --prefix="$base"
+systemd-tmpfiles --create --prefix=/microvms --prefix=/services
 for spec in "${specs[@]}"; do
   IFS='|' read -r _ image _ _ <<<"$spec"
   [ "$(stat -c %U "$image")" = microvm ] \
