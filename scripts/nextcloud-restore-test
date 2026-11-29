@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Proves a Nextcloud database dump restores: loads it into a throwaway
+# MariaDB container and checks that the tables Nextcloud can't live without
+# are there and hold rows. Touches nothing else; the container and its data
+# are deleted afterwards. Needs podman (megakill has it; bastion doesn't).
+#
+# Best run on megakill against lake's copy, which tests the whole chain
+# (dump in the VM -> snapshot on bastion -> copy on lake). The dumps are
+# root-only, hence sudo:
+#   snap=$(zfs list -H -t snapshot -o name -s creation \
+#     lake/backup/bastion/rpool/safe/services/nextcloud | tail -n 1)
+#   sudo mount -t zfs -o ro "$snap" /mnt
+#   sudo scripts/nextcloud-restore-test "$(sudo ls -1t /mnt/db-dumps/*.sql.zst | head -n 1)"
+#   sudo umount /mnt
+set -euo pipefail
+
+dump=${1:?usage: nextcloud-restore-test <dump.sql.zst>}
+[ -r "$dump" ] || { echo "no readable dump: $dump" >&2; exit 1; }
+echo "dump: $dump"
+
+name=nextcloud-restore-test-$$
+pw=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')
+cleanup() { podman rm -f -v "$name" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+podman run -d --rm --name "$name" -e MARIADB_ROOT_PASSWORD="$pw" \
+  docker.io/library/mariadb:lts >/dev/null
+sql() { podman exec -i -e MYSQL_PWD="$pw" "$name" mariadb -uroot "$@"; }
+
+echo -n "waiting for MariaDB"
+for _ in $(seq 60); do
+  sql -e 'select 1' >/dev/null 2>&1 && break
+  echo -n .; sleep 1
+done
+echo
+
+start=$(date +%s)
+zstd -dc "$dump" | sql
+echo "loaded in $(( $(date +%s) - start ))s"
+
+tables=$(sql -N -e "select count(*) from information_schema.tables where table_schema = 'nextcloud'")
+echo "tables: $tables"
+[ "$tables" -gt 50 ] || { echo "FAIL: too few tables" >&2; exit 1; }
+
+for t in oc_users oc_filecache oc_storages oc_appconfig; do
+  rows=$(sql -N -e "select count(*) from nextcloud.$t")
+  echo "$t: $rows rows"
+  [ "$rows" -gt 0 ] || { echo "FAIL: $t is empty" >&2; exit 1; }
+done
+echo "OK: the dump restores"
