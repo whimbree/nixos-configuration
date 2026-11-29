@@ -87,9 +87,11 @@ unmount the ISO in the panel, and reboot. Delete `~/atlas-install/passphrase`.
 It stops at the passphrase, like wheatley. From megakill:
 
     ssh atlas-unlock            # megakill's ssh config: root@atlas.whimsical.cloud
-    systemd-tty-ask-password-agent
 
-(or type it in the VNC console). atlas.whimsical.cloud only exists once
+It goes straight to the passphrase prompt: the initrd's SSH allows nothing
+else (modules/initrd-ssh-lockdown.nix). Use a terminal (plain `ssh` gives
+you one): a login without one answers the prompt with an empty passphrase
+and uses up an attempt. Or type it in the VNC console. atlas.whimsical.cloud only exists once
 atlas has published it; before that, `ssh -o HostKeyAlias=atlas-initrd
 root@<vps address>`.
 

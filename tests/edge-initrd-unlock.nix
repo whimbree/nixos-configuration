@@ -100,7 +100,11 @@ pkgs.testers.runNixOSTest ({ nodes, ... }: {
   };
 
   nodes.machine = { config, ... }: {
-    imports = [ (repo + "/bastion/edge.nix") (sopsStub "${keys}/home.key") ];
+    imports = [
+      (repo + "/bastion/edge.nix")
+      (repo + "/modules/initrd-ssh-lockdown.nix") # as on every host
+      (sopsStub "${keys}/home.key")
+    ];
     _module.args.edge = edge;
     virtualisation.vlans = [ 1 ];
     virtualisation.memorySize = 1536;
@@ -168,17 +172,18 @@ pkgs.testers.runNixOSTest ({ nodes, ... }: {
     with subtest("the initrd dials the relay by name, and SSH reaches it"):
         relay.wait_until_succeeds("ping -c1 -W1 ${edge.tunnel.initrd.ip}", timeout=90)
         relay.succeed("wg show wg-edge latest-handshakes | grep -q '${pub "initrd"}'")
-        out = relay.succeed(f"{ssh} echo initrd-reached")
-        assert "initrd-reached" in out, out
+
 
     with subtest("the standby relay reaches the initrd too"):
         standby.wait_until_succeeds("ping -c1 -W1 ${edge.tunnel.initrd.ip}", timeout=90)
         standby.succeed("wg show wg-edge2 latest-handshakes | grep -q '${pub "initrd"}'")
-        out = standby.succeed(f"{ssh} echo initrd-reached-via-standby")
-        assert "initrd-reached-via-standby" in out, out
+
 
     with subtest("the passphrase entered over SSH unlocks it"):
-        relay.succeed(f"printf '%s\\n' '${pass}' | timeout 60 {ssh} -tt systemd-tty-ask-password-agent --query")
+        # Asking for a shell command gets the passphrase prompt anyway
+        # (modules/initrd-ssh-lockdown.nix): the command never runs.
+        out = relay.succeed(f"printf '%s\\n' '${pass}' | timeout 60 {ssh} -tt 'echo initrd-shell-marker' 2>&1 || true")
+        assert "initrd-shell-marker" not in out, out
         machine.connect()
         machine.wait_for_unit("multi-user.target")
         machine.succeed('test "$(readlink -f /run/current-system)" = "$(readlink -f ${luks})"')
