@@ -105,6 +105,9 @@
     device = "/dev/disk/by-uuid/97E0-36CE";
     fsType = "vfat";
     neededForBoot = true;
+    # Root only: the initrd and its secrets (SSH host key, unlock keys) live
+    # here, and vfat defaults to world-readable.
+    options = [ "fmask=0077" "dmask=0077" ];
   };
 
   fileSystems."/ocean/nas/bree" = {
