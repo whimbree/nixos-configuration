@@ -1,4 +1,7 @@
-{ config, pkgs, ... }: {
+{ config, lib, pkgs, ... }:
+let
+  meta = import ./meta.nix;
+in {
   services.tailscale = {
     enable = true;
     # One-time headscale pre-auth key, put there at install (docs/stupidvice.md).
@@ -6,6 +9,12 @@
     # in /var/lib/tailscale (persisted) and the key may be deleted.
     authKeyFile = "/persist/etc/tailscale-authkey";
     extraUpFlags = [ "--login-server=https://headscale.whimsical.cloud" ];
+    # An exit node in Miami, like wheatley's. `tailscale set` runs at every
+    # start, so this holds even after the first login. headscale must
+    # approve the route once (docs/stupidvice.md).
+    extraSetFlags = [ "--advertise-exit-node" ];
+    # IP forwarding and loose reverse-path filtering for an exit node.
+    useRoutingFeatures = "server";
   };
 
   networking.firewall = {
@@ -20,7 +29,13 @@
 
   environment.systemPackages = [ pkgs.tailscale ];
 
-  # BBR for its few TCP connections; no UDP GRO tuning, it forwards nothing.
+  # As an exit node it forwards: BBR and UDP GRO forwarding on the uplink, as
+  # on wheatley (modules/tailscale-performance.nix). The uplink's name is
+  # known once installed (meta.nix); until then, BBR alone.
+  homelab.tailscalePerformance = lib.mkIf (meta.uplink != null) {
+    enable = true;
+    inherit (meta) uplink;
+  };
   boot.kernelModules = [ "tcp_bbr" ];
   boot.kernel.sysctl = {
     "net.ipv4.tcp_congestion_control" = "bbr";

@@ -1,7 +1,9 @@
 # stupidvice: installing the Miami VPS
 
 stupidvice is a lookout. Its own ntfy and gatus watch wheatley from outside,
-so a dead wheatley (relay, headscale, ntfy, gatus) still raises an alarm.
+so a dead wheatley (relay, headscale, ntfy, gatus) still raises an alarm. It
+is also the standby relay: when wheatley stops answering, public traffic fails
+over to it (see "Failover" below).
 Config: `stupidvice/`. What the rest of the fleet knows about it:
 `stupidvice/meta.nix`.
 
@@ -80,8 +82,9 @@ SSH is open only on the tailnet.
 
 ## 5. Tell the fleet
 
-In `stupidvice/meta.nix`, set `installed = true;` and `tailnetIp`, the
-address `tailscale ip -4` printed. Commit and push. After the nightly
+In `stupidvice/meta.nix`, set `installed = true;`, `tailnetIp` (the
+address `tailscale ip -4` printed) and `uplink` (the interface `ip route get
+1.1.1.1` names on it, e.g. `ens3`). Commit and push. After the nightly
 upgrades, or by hand:
 
 - **bastion:** `sudo nixos-rebuild switch --flake /etc/nixos#bastion`.
@@ -89,6 +92,16 @@ upgrades, or by hand:
   `sudo systemctl start deploy-stupidvice`.
 - **wheatley:** `sudo systemctl start deploy-wheatley` on bastion. Its gatus
   then watches stupidvice and its ntfy.
+
+Approve its exit node in headscale (once). On wheatley:
+
+    sudo podman exec headscale headscale nodes list            # stupidvice's ID
+    sudo podman exec headscale headscale nodes approve-routes \
+      --identifier <ID> --routes 0.0.0.0/0,::/0
+
+Then it shows up as an exit node next to wheatley's, e.g.
+`tailscale set --exit-node=stupidvice` on megakill or in the phone app. One
+vCPU limits it to maybe a couple of hundred Mbit/s.
 
 Then clean up:
 
@@ -123,3 +136,35 @@ These checks run every minute and alert after 3 failures (`stupidvice/gatus.nix`
   bree.zip, chat.gaybottoms.org)
 
 wheatley watches back: it pings stupidvice and checks its ntfy.
+
+## Failover
+
+stupidvice is a second relay (`edge.nix`, `standby`). bastion keeps a second
+tunnel to it (`wg-edge2`), and it carries the same sites and forwarded ports as
+wheatley, with visitors' real addresses.
+
+Public DNS points at one relay at a time. A check pings each relay over its
+tunnel every 15 seconds on bastion and every 30 seconds on the gateway
+(`bastion/lib/edge-active-relay.nix`). When wheatley has missed 4 in a row and
+stupidvice answers:
+
+- **bastion** sends the VMs' internet traffic through stupidvice, within about
+  a minute
+- **the gateway's DDNS** points the domains at stupidvice, within about two
+  minutes; with the 60-second TTL, visitors follow within about three to four
+- **coturn and LiveKit** pick up the new address within 30 seconds of the
+  record changing
+
+Once wheatley has answered 4 checks in a row, everything goes back.
+
+Checking it once stupidvice is installed and enabled:
+
+    ssh bastion 'cat /run/edge-failover/active; ip route show table 2047'
+    ssh bastion sudo wg show wg-edge2
+    curl -s --resolve bspwr.com:443:$(dig +short stupidvice.whimsical.cloud @1.1.1.1) https://bspwr.com -o /dev/null -w '%{http_code}\n'
+
+Remote unlock works through either relay:
+`ssh -J stupidvice root@10.100.0.6` when wheatley is down.
+
+Not covered by failover: headscale (wheatley). Existing tailnet connections
+keep working without it, but new devices can't join until it's back.
