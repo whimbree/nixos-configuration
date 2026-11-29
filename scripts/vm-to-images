@@ -62,8 +62,9 @@ for arg in "$@"; do
 done
 
 # 2. Snapshot.
-if dataset=$(zfs list -H -o name "$base" 2>/dev/null) \
-   && [ "$(zfs list -H -o mountpoint "$dataset")" = "$base" ]; then
+# Mounted through fileSystems, so mountpoint=legacy: ask the mount table.
+if [ "$(findmnt -n -o FSTYPE --mountpoint "$base" 2>/dev/null)" = zfs ]; then
+  dataset=$(findmnt -n -o SOURCE --mountpoint "$base")
   snap="$dataset@pre-vm-to-images-$(date +%Y%m%d-%H%M%S)"
   zfs snapshot "$snap"
   echo "snapshot: $snap"
