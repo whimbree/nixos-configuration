@@ -7,13 +7,9 @@
 # when bastion stops answering.
 {
   # The chipset's SP5100 TCO watchdog: systemd pets it, and if the kernel or
-  # PID 1 stops for 10 minutes, the hardware resets the machine.
+  # PID 1 stops for a minute, the hardware resets the machine.
   # RebootWatchdogSec (default 10min) covers a shutdown that hangs.
-  # Not shorter: at 60s it reset bastion four times on 2026-11-29 (reset
-  # reason "hardware watchdog timer expired", nothing in the logs), during
-  # stalls under load that bastion had come out of by itself for the two
-  # weeks before, without it.
-  systemd.settings.Manager.RuntimeWatchdogSec = "10min";
+  systemd.settings.Manager.RuntimeWatchdogSec = "60s";
 
   # After a panic, reboot in 30 seconds instead of sitting there; and treat
   # an oops as a panic, since a kernel that oopsed (in ZFS, KVM, a driver)
