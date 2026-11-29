@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Prepares what nixos-anywhere copies onto stupidvice at install
+# (docs/stupidvice.md): its SSH host key, which is also its sops identity, a
+# machine-id, and the directories its bind mounts need. Run once, on
+# megakill; safe to rerun (keeps what exists).
+#
+#   scripts/stupidvice-prepare [dir]      # default ~/stupidvice-install
+#
+# Prints the host's age public key for .sops.yaml (&stupidvice). The
+# directory holds the host's private key until install: keep it private, and
+# delete it once stupidvice is installed.
+set -euo pipefail
+
+dir=${1:-$HOME/stupidvice-install}
+root=$dir/root
+umask 077
+mkdir -p "$root"
+
+key=$root/persist/etc/ssh/ssh_host_ed25519_key
+if [ ! -e "$key" ]; then
+  mkdir -p "$(dirname "$key")"
+  ssh-keygen -q -t ed25519 -N "" -C root@stupidvice -f "$key"
+  echo "made the host key"
+fi
+
+[ -e "$root/persist/etc/machine-id" ] ||
+  tr -d - </proc/sys/kernel/random/uuid >"$root/persist/etc/machine-id"
+
+for d in persist/var/lib/nixos persist/var/lib/tailscale persist/var/lib/acme \
+         persist/var/lib/systemd/timers persist/var/db/sudo persist/root \
+         services/ntfy services/gatus; do
+  mkdir -p "$root/$d"
+done
+chmod 755 "$root" "$root/persist" "$root/persist/etc" "$root/persist/var" \
+  "$root/persist/var/lib" "$root/services" "$root/services/ntfy" "$root/services/gatus"
+chmod 644 "$root/persist/etc/machine-id" "$key.pub"
+
+echo "install files: $root"
+echo -n "age key for .sops.yaml (&stupidvice): "
+nix shell nixpkgs#ssh-to-age -c ssh-to-age <"$key.pub"

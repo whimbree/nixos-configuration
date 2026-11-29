@@ -55,6 +55,12 @@
       url = "github:serokell/deploy-rs";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Partitions and formats stupidvice's disk at install (nixos-anywhere).
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = { self, nixpkgs, microvm, btc-clients-nix, ... }@inputs:
@@ -148,6 +154,15 @@
           ];
         };
 
+        # The Miami VPS; see stupidvice/meta.nix and docs/stupidvice.md.
+        "stupidvice" = mkHost {
+          modules = [ ./stupidvice/configuration.nix ];
+          extraModules = [
+            inputs.sops-nix.nixosModules.sops
+            inputs.disko.nixosModules.disko
+          ];
+        };
+
         # Tier 0 - Infrastructure/DMZ (exposed, hardened)
         "gateway" = mkMicroVM ./bastion/hosts/t0/gateway.nix;
 
@@ -192,8 +207,9 @@
       # from megakill by hand:
       #   nix shell nixpkgs#deploy-rs -c deploy .#wheatley --ssh-user bree --interactive-sudo true
       # After switching, deploy-rs reconnects; if it can't within
-      # confirmTimeout, wheatley rolls itself back.
-      deploy.nodes.wheatley = let
+      # confirmTimeout, the host rolls itself back. stupidvice (1 GB of RAM)
+      # is deployed the same way, once stupidvice/meta.nix has its address.
+      deploy.nodes = let
         system = "x86_64-linux";
         pkgs = nixpkgs.legacyPackages.${system};
         # The activation wrapper uses nixpkgs' deploy-rs build, which is in
@@ -210,17 +226,23 @@
             })
           ];
         }).deploy-rs.lib;
+        node = host: address: {
+          # Tailscale IPv4: the deploy key is only accepted from bastion's
+          # Tailscale IPv4 address, and the name also resolves to IPv6.
+          hostname = address;
+          sshUser = "deploy";
+          user = "root";
+          magicRollback = true;
+          autoRollback = true;
+          confirmTimeout = 60;
+          profiles.system.path =
+            deployLib.activate.nixos self.nixosConfigurations.${host};
+        };
+        stupidvice = import ./stupidvice/meta.nix;
       in {
-        # Tailscale IPv4: the deploy key is only accepted from bastion's
-        # Tailscale IPv4 address, and the name also resolves to IPv6.
-        hostname = "100.64.0.3";
-        sshUser = "deploy";
-        user = "root";
-        magicRollback = true;
-        autoRollback = true;
-        confirmTimeout = 60;
-        profiles.system.path =
-          deployLib.activate.nixos self.nixosConfigurations.wheatley;
+        wheatley = node "wheatley" "100.64.0.3";
+      } // nixpkgs.lib.optionalAttrs (stupidvice.tailnetIp != null) {
+        stupidvice = node "stupidvice" stupidvice.tailnetIp;
       };
 
       # Helper scripts for easier deployment

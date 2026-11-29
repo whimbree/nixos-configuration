@@ -29,6 +29,8 @@ keys:
   # ssh-to-age of bastion's host key: run on bastion:
   #   ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub
   - &bastion   age1ywl4keey3yytwurq70p608et9mxv7dhqwa2srsuf35qps7cp0v5shkmtqw
+  # ssh-to-age of stupidvice's host key (scripts/stupidvice-prepare prints it).
+  - &stupidvice age1pwp6kwtlz6mc8llxhxcyy599cmu6gpgt3dk0ndr8z72eu8ny9qdsh3sv4h
 
 creation_rules:
   - path_regex: secrets/megakill\.yaml$
@@ -44,6 +46,13 @@ creation_rules:
           - *admin
           - *recovery
           - *wheatley
+
+  - path_regex: secrets/stupidvice\.yaml$
+    key_groups:
+      - age:
+          - *admin
+          - *recovery
+          - *stupidvice
 
   # Host-level secrets for bastion itself. Per-VM files live in secrets/bastion/.
   - path_regex: secrets/bastion\.yaml$

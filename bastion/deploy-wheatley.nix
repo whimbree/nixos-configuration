@@ -14,21 +14,9 @@
 # and put the .pub line in wheatley/deploy.nix.
 let
   home = "/persist/var/lib/wheatley-deploy";
-in {
-  users.users.wheatley-deploy = {
-    isSystemUser = true;
-    group = "wheatley-deploy";
-    inherit home;
-  };
-  users.groups.wheatley-deploy = { };
-  # Z: the key may have been made by root before this account existed.
-  systemd.tmpfiles.rules = [
-    "d ${home} 0700 wheatley-deploy wheatley-deploy -"
-    "Z ${home} - wheatley-deploy wheatley-deploy -"
-  ];
-
-  systemd.services.deploy-wheatley = {
-    description = "Build wheatley's system and push it with deploy-rs";
+  # The same for every host bastion deploys to (deploy.nodes in flake.nix).
+  deployService = host: {
+    description = "Build ${host}'s system and push it with deploy-rs";
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     path = [ pkgs.deploy-rs config.nix.package pkgs.git pkgs.openssh ];
@@ -49,14 +37,38 @@ in {
     script = ''
       exec deploy --skip-checks \
         --ssh-opts "-i ${home}/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes" \
-        "$DEPLOY_FLAKE#wheatley"
+        "$DEPLOY_FLAKE#${host}"
     '';
     unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];
   };
+
+  # stupidvice (stupidvice/meta.nix) once it's installed, with the same key
+  # and account: its deploy.nix accepts the same public key.
+  stupidvice = import ../stupidvice/meta.nix;
+in {
+  users.users.wheatley-deploy = {
+    isSystemUser = true;
+    group = "wheatley-deploy";
+    inherit home;
+  };
+  users.groups.wheatley-deploy = { };
+  # Z: the key may have been made by root before this account existed.
+  systemd.tmpfiles.rules = [
+    "d ${home} 0700 wheatley-deploy wheatley-deploy -"
+    "Z ${home} - wheatley-deploy wheatley-deploy -"
+  ];
+
+  systemd.services.deploy-wheatley = deployService "wheatley";
+  systemd.services.deploy-stupidvice = lib.mkIf stupidvice.installed (deployService "stupidvice");
 
   # After bastion's own 04:00 upgrade.
   systemd.timers.deploy-wheatley = {
     wantedBy = [ "timers.target" ];
     timerConfig.OnCalendar = "*-*-* 05:00:00";
+  };
+  # After wheatley's, so the two don't build at once.
+  systemd.timers.deploy-stupidvice = lib.mkIf stupidvice.installed {
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnCalendar = "*-*-* 05:30:00";
   };
 }
