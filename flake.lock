@@ -1,5 +1,23 @@
 {
   "nodes": {
+    "blog": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1776546890,
+        "narHash": "sha256-Jge+MeUQx6vwjj7GH2qFp052SH0R/5G2PxYpCP2e2YM=",
+        "ref": "refs/heads/main",
+        "rev": "d8bb06276d92b66afd5e1e2cd500f71bac2a4822",
+        "revCount": 8,
+        "submodules": true,
+        "type": "git",
+        "url": "https://github.com/whimbree/blog"
+      },
+      "original": {
+        "submodules": true,
+        "type": "git",
+        "url": "https://github.com/whimbree/blog"
+      }
+    },
     "btc-clients-nix": {
       "inputs": {
         "nixpkgs": [
@@ -341,6 +359,7 @@
     },
     "root": {
       "inputs": {
+        "blog": "blog",
         "btc-clients-nix": "btc-clients-nix",
         "deploy-rs": "deploy-rs",
         "disko": "disko",
