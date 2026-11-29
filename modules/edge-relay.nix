@@ -1,4 +1,6 @@
-# Public edge relay (see ../edge.nix). Import on the VPS that fronts the house.
+# Public edge relay (see ../edge.nix). Import on the VPS that fronts the house:
+# the primary relay (edge.relay) or the standby (edge.standby); which one
+# this host is follows from its name.
 #
 # nginx reads the SNI of each TLS connection without decrypting it. Homelab
 # domains go through the tunnel to the gateway VM, which holds the certificates;
@@ -7,15 +9,30 @@
 # forwarding: the default vhost redirects any host to https.
 { config, lib, edge, ... }:
 let
-  inherit (edge) gateway relay tunnel;
+  inherit (edge) gateway;
+  hostName = config.networking.hostName;
+  isPrimary = hostName == edge.relay.host;
+  isStandby = hostName == edge.standby.host;
+
+  # This relay's side of things, the same shape for both.
+  relay = if isPrimary then edge.relay else { inherit (edge.standby) host uplink; };
+  tunnel = if isPrimary then edge.tunnel else {
+    inherit (edge.standby.tunnel) interface port relay;
+    inherit (edge.tunnel) mtu prefixLength initrd;
+    home = {
+      inherit (edge.standby.tunnel.home) ip;
+      inherit (edge.tunnel.home) publicKey;
+    };
+  };
   localTlsPort = 8443;
 in
 {
-  config = lib.mkIf edge.enable {
+  config = lib.mkMerge [{
     assertions = [{
-      assertion = config.networking.hostName == relay.host;
-      message = "edge-relay.nix is imported on ${config.networking.hostName} but edge.nix names ${relay.host} as the relay.";
+      assertion = isPrimary || isStandby;
+      message = "edge-relay.nix is imported on ${hostName}, which edge.nix names as neither relay (${edge.relay.host}, ${edge.standby.host}).";
     }];
+  } (lib.mkIf (edge.enable && (isPrimary || (isStandby && edge.standby.enable))) {
 
     sops.secrets."wg-edge-private-key" = {
       owner = "systemd-network";
@@ -60,6 +77,8 @@ in
     };
 
     networking.firewall.allowedUDPPorts = [ tunnel.port ];
+    # Forwarded ports and the VMs' outbound traffic cross this host.
+    boot.kernel.sysctl."net.ipv4.ip_forward" = lib.mkDefault 1;
 
     # Public non-HTTPS ports go straight to their VMs (edge.forwards), with
     # the client's address intact; bastion routes the replies back to us.
@@ -151,5 +170,5 @@ in
         }
       '';
     };
-  };
+  })];
 }
