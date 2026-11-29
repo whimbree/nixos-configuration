@@ -30,6 +30,18 @@
     fsType = "none";
     options = [ "bind" ];
   };
+  # The user and group ID allocations (uid-map, gid-map). Without them every
+  # boot hands system users their IDs afresh, alphabetically, so a user added
+  # since the last boot shifts the ones after it: on 2026-11-29 clamav-scan
+  # took microvm's old ID and no VM could open its own images. In the initrd,
+  # because users are set up before ordinary mounts. Seeded once with:
+  #   sudo mkdir -p /persist/var/lib/nixos && sudo cp -a /var/lib/nixos/. /persist/var/lib/nixos/
+  fileSystems."/var/lib/nixos" = {
+    device = "/persist/var/lib/nixos";
+    fsType = "none";
+    options = [ "bind" ];
+    neededForBoot = true;
+  };
 
   # loginctl-linger -- this enables "lingering" for selected users
   # inspired by the discussion (and linked code) in https://github.com/NixOS/nixpkgs/issues/3702
