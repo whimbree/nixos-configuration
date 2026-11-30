@@ -10,6 +10,7 @@
     ./deploy-wheatley.nix
     ./crash-recovery.nix
     ./stall-canary.nix
+    ./protect-essentials.nix
     ./build-limits.nix
     ./memory.nix
     ./persist.nix
