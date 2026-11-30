@@ -86,7 +86,14 @@ systemctl stop "$unit"
 for spec in "${specs[@]}"; do
   IFS='|' read -r dir image label size <<<"$spec"
   echo "building $image"
-  mkfs.ext4 -q -d "$dir" -L "$label" "$image" "$size"
+  # -d copies what is inside $dir, but leaves the image's own top directory
+  # root's, mode 755: give it $dir's owner and mode, as the VM saw them
+  # (2026-11-30, prowlarr and sonarr couldn't write to theirs).
+  mkfs.ext4 -q -d "$dir" -L "$label" -E root_owner="$(stat -c %u:%g "$dir")" "$image" "$size"
+  debugfs -w -R "set_inode_field / mode 0x$(stat -c %f "$dir")" "$image" >/dev/null 2>&1
+  got=$(debugfs -R "stat /" "$image" 2>/dev/null | grep -oE "Mode: +[0-7]+" | grep -oE "[0-7]+$")
+  [ "$((8#$got))" -eq "$((8#$(stat -c %a "$dir")))" ] \
+    || die "$image: top directory mode is $got, wanted $(stat -c %a "$dir")"
 done
 
 # 5. Ownership, from the tmpfiles rule (bastion/microvm.nix), which must
