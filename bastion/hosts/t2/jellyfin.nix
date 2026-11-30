@@ -330,6 +330,9 @@ in {
     listenAddress = "0.0.0.0";
     listenPort = 7700;
     masterKeyFile = "/var/lib/private/meilisearch/master-key";
+    # Its own directory, as upstream does: the volume's root also holds
+    # lost+found and the key, which Meilisearch took for a foreign database.
+    settings.db_path = "/var/lib/meilisearch/data.ms";
   };
   networking.firewall.interfaces.podman0.allowedTCPPorts = [ 7700 ];
   systemd.services.meilisearch-master-key = {
