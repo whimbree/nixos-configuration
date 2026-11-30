@@ -21,9 +21,13 @@ in {
       "vm.vfs_cache_pressure" = 200;
 
       # kswapd targets ~10% of RAM free (5% distance × 2 for high watermark).
-      # No swap in guests, so free pages are the only buffer before OOM.
       # These free pages feed free_page_reporting back to the host. Default: 10.
       "vm.watermark_scale_factor" = 500;
+
+      # Swap is zram (below), compressed RAM: as cheap to use as dropping
+      # cache, and no readahead of neighbouring pages on swap-in.
+      "vm.swappiness" = 100;
+      "vm.page-cluster" = 0;
     } // lib.optionalAttrs (config.microvm.mem <= 2 * 1024) {
       # Prevents "nf_conntrack: table full, dropping packet" in nginx
       "net.netfilter.nf_conntrack_max" = lib.mkDefault "65536";
@@ -415,6 +419,17 @@ in {
   services.journald.settings.Journal = lib.mkIf (!observabilityEnabled) {
     Storage = "persistent";
     MaxRetentionSec = "1month";
+  };
+
+  # Compressed swap in every guest (2026-11-30): a VM sized close to its
+  # working set swaps its own coldest memory in a spike instead of running
+  # out, and the pages zram frees go back to bastion through the balloon.
+  # The guest knows better than bastion what is cold; bastion's own zswap
+  # (bastion/memory.nix) is the emergency layer above it.
+  zramSwap = {
+    enable = true;
+    algorithm = "zstd";
+    memoryPercent = 50;
   };
 
   # Hand cold page cache back to the host: every 10 minutes, reclaim the
