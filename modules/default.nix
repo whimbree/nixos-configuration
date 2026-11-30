@@ -9,4 +9,5 @@
   ./kexec-unlock.nix
   ./initrd-ssh-lockdown.nix
   ./tailscale-performance.nix
+  ./protect-essentials.nix
 ]
