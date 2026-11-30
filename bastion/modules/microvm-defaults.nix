@@ -424,6 +424,7 @@ in {
   # (bastion/memory.nix); otherwise a guest keeps all of its RAM as cache.
   systemd.services.reclaim-cold-cache = {
     description = "Return cold page cache to the host";
+    path = [ pkgs.gawk ];
     serviceConfig.Type = "oneshot";
     script = ''
       inactive=$(awk '/^Inactive\(file\):/ { print $2 * 1024 }' /proc/meminfo)
