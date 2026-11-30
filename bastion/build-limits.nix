@@ -19,6 +19,8 @@
 let
   low = {
     CPUWeight = 20; # default 100
+    # No effect on bastion's disks (no I/O scheduler, and ZFS writes from its
+    # own threads; protect-essentials.nix), kept for any that would honour it.
     IOWeight = 20;
     ManagedOOMMemoryPressure = "kill";
     ManagedOOMMemoryPressureLimit = "40%";
