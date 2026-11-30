@@ -10,7 +10,7 @@
 # within it stays in RAM, so these never wait on the disk to run.
 #
 # Each guarantee is a few times what the unit uses (measured 2026-11-30:
-# PID 1 29M, journald 13M, sshd 5M, networkd 4M, logind 1M, dbus 5M,
+# PID 1 29M, journald 13M, sshd 5M, networkd 4M, logind 1M, D-Bus 5M,
 # tailscaled 42M). A child's guarantee only holds within its parent's, so
 # system.slice gets the sum.
 let
@@ -19,7 +19,7 @@ let
     sshd = "32M";
     systemd-networkd = "32M";
     systemd-logind = "16M";
-    dbus = "32M";
+    dbus-broker = "32M"; # D-Bus; logind, and so every SSH login, needs it
     tailscaled = "128M"; # remote access, and the relay's control plane
     stall-canary = "8M"; # so the measurement isn't swapped out either
   };
