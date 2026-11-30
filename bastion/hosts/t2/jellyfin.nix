@@ -51,7 +51,7 @@ in {
         mountPoint = "/services/jellyfin/config";
         label = "jellyfin-config";
         fsType = "ext4";
-        size = 1024 * 200;
+        size = 1024 * 256;
         autoCreate = false;
       }
       {
