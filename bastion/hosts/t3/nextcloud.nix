@@ -86,6 +86,14 @@ let
       to = "body";
     }
   ];
+  # Nextcloud and Collabora call each other by their public names (discovery,
+  # WOPI). Those resolve to the edge relay, so every document open went out to
+  # wheatley and back, and a slow round trip failed it ("Document loading
+  # failed", 2026-11-30). Inside this VM they go to the gateway directly: same
+  # TLS sites, no Anubis on either, about 30 ms.
+  gatewayIp = (vmLib.getVM "gateway").ip;
+  internalNames = [ "nextcloud.bspwr.com" "collabora.bspwr.com" ];
+  internalHosts = map (name: "--add-host=${name}:${gatewayIp}") internalNames;
 in {
   microvm = {
     # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
@@ -115,6 +123,8 @@ in {
   };
 
   homelab.nfsMounts.mounts."/ocean/services/nextcloud".export = "/ocean/services/nextcloud";
+
+  networking.hosts.${gatewayIp} = internalNames;
 
   networking.hostName = vmConfig.hostname;
   microvm.interfaces = networking.interfaces;
@@ -239,7 +249,7 @@ in {
         };
         dependsOn = [ "nextcloud-mariadb" "nextcloud-redis" ];
         ports = [ "0.0.0.0:8080:80" ];
-        extraOptions = [ "--network=nextcloud" ]
+        extraOptions = [ "--network=nextcloud" ] ++ internalHosts
           ++ lib.optionals enableAutoUpdate
           [ "--label=io.containers.autoupdate=registry" ];
       };
@@ -296,7 +306,7 @@ in {
           extra_params = "--o:ssl.enable=false --o:ssl.termination=true";
         };
         ports = [ "0.0.0.0:9980:9980" ];
-        extraOptions = [ "--network=nextcloud" ]
+        extraOptions = [ "--network=nextcloud" ] ++ internalHosts
           ++ lib.optionals enableAutoUpdate
           [ "--label=io.containers.autoupdate=registry" ];
       };
