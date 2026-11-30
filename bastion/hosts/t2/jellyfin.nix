@@ -334,6 +334,11 @@ in {
     # lost+found and the key, which Meilisearch took for a foreign database.
     settings.db_path = "/var/lib/meilisearch/data.ms";
   };
+  # The module makes db_path writable in the sandbox, which fails while it
+  # doesn't exist yet (Meilisearch creates it); the state directory around
+  # it is the volume, writable anyway.
+  systemd.services.meilisearch.serviceConfig.ReadWritePaths =
+    lib.mkForce [ "/var/lib/meilisearch" ];
   networking.firewall.interfaces.podman0.allowedTCPPorts = [ 7700 ];
   systemd.services.meilisearch-master-key = {
     description = "Create Meilisearch's master key once";
