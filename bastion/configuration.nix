@@ -9,6 +9,7 @@
     ./recovery-notes.nix
     ./deploy-wheatley.nix
     ./crash-recovery.nix
+    ./stall-canary.nix
     ./build-limits.nix
     ./memory.nix
     ./persist.nix
