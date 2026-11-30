@@ -40,15 +40,28 @@ in {
     }];
 
     # Share VPN config from host
-    shares = [{
-      source = "/services/jellyfin-new/config";
-      mountPoint = "/services/jellyfin/config";
-      tag = "jellyfin";
-      proto = "virtiofs";
-      securityModel = "mapped-xattr";
-    }];
+    # Its config and database (a 1.5 GB SQLite file) on a disk image
+    # (scripts/vm-to-images) instead of virtiofs, where every query that
+    # missed SQLite's cache went out to bastion and back (2026-11-30).
+    shares = [ ];
 
     volumes = [
+      {
+        image = "/services/jellyfin-config.img";
+        mountPoint = "/services/jellyfin/config";
+        label = "jellyfin-config";
+        fsType = "ext4";
+        size = 1024 * 160;
+        autoCreate = false;
+      }
+      {
+        # Meilisearch's index and master key (below); rebuildable.
+        image = "meilisearch.img";
+        mountPoint = "/var/lib/private/meilisearch";
+        size = 1024 * 8;
+        fsType = "ext4";
+        autoCreate = true;
+      }
       {
         image = "jellyfin-cache.img";
         mountPoint = "/var/cache/jellyfin";
@@ -304,6 +317,36 @@ in {
 
   # Override firewall to allow Jellyfin
   networking.firewall.allowedTCPPorts = [ 8096 ];
+
+  # Fast, typo-tolerant search for Jellyfin through the Meilisearch plugin
+  # (github:arnesacnussem/jellyfin-plugin-meilisearch, installed in Jellyfin's
+  # dashboard; Jellyfin itself still filters every result by the user's
+  # library access and parental limits). The index holds metadata for every
+  # item, so it is reachable only from the Jellyfin container, over podman's
+  # bridge (http://host.containers.internal:7700), with a master key made on
+  # first boot:  sudo cat /var/lib/private/meilisearch/master-key
+  services.meilisearch = {
+    enable = true;
+    listenAddress = "0.0.0.0";
+    listenPort = 7700;
+    masterKeyFile = "/var/lib/private/meilisearch/master-key";
+  };
+  networking.firewall.interfaces.podman0.allowedTCPPorts = [ 7700 ];
+  systemd.services.meilisearch-master-key = {
+    description = "Create Meilisearch's master key once";
+    wantedBy = [ "meilisearch.service" ];
+    before = [ "meilisearch.service" ];
+    unitConfig.RequiresMountsFor = [ "/var/lib/private/meilisearch" ];
+    serviceConfig.Type = "oneshot";
+    path = [ pkgs.openssl ];
+    script = ''
+      key=/var/lib/private/meilisearch/master-key
+      [ -s "$key" ] && exit 0
+      umask 077
+      openssl rand -hex 32 > "$key.new"
+      mv "$key.new" "$key"
+    '';
+  };
 
   environment.systemPackages = with pkgs; [
     nvtopPackages.nvidia
