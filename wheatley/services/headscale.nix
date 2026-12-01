@@ -13,9 +13,11 @@
 # UI. Its web SSH (the agent) is off: it needs an ACL policy with SSH rules and
 # gives whoever controls headplane a shell on every node; a decision of its own.
 #
-# Rolling back to the containers: headscale refuses to downgrade its
-# database, so roll back the snapshot headscale-upgrade-path took
-# (zfs list -t snapshot | grep pre-headscale) as well as this file.
+# The database was 0.25.1's; on 2026-11-30 a one-time service (git log -S
+# headscale-upgrade-path) migrated it through 0.26.1, 0.27.1 and 0.28.0, as
+# headscale only upgrades one minor version at a time. headscale refuses to
+# downgrade, so going back means the snapshot taken first as well:
+# rpool/safe/services@pre-headscale-0.26.1-20261130-194843.
 let
   # Every name the gateway serves, pointed at bastion's tailnet address, so
   # tailnet devices reach the sites directly instead of via the relay.
@@ -28,7 +30,6 @@ let
 
   stunPort = if edge.enable then 3479 else 3478;
 
-  # Shared by the native service and the one-time upgrade containers below.
   # No ACL policy (path ""): every node may reach every other.
   settings = {
     server_url = "https://headscale.whimsical.cloud:443";
@@ -85,21 +86,6 @@ let
     logtail.enabled = false;
   };
 
-  # headscale only upgrades one minor version at a time (0.29 refuses to skip
-  # any; 0.28 dropped the migrations from before 0.25). The database was
-  # 0.25.1's, so 0.26.1, 0.27.1 and 0.28.0 each run once on it, in a
-  # container, until they report healthy (their migrations done); the native
-  # 0.29 takes it from 0.28. Changelog checked 2026-11-30: no ACL policy, so
-  # 0.26's policy v2 needs nothing; config as above suits every step.
-  upgradeSteps = [ "0.26.1" "0.27.1" "0.28.0" ];
-  upgradeConfig = (pkgs.formats.yaml { }).generate "headscale-upgrade-config.yaml" (settings // {
-    # The spellings before 0.29.
-    ephemeral_node_inactivity_timeout = "30m";
-    policy = { mode = "file"; path = ""; };
-    listen_addr = "127.0.0.1:8080";
-    unix_socket = "/var/run/headscale/headscale.sock";
-    unix_socket_permission = "0770";
-  });
   dataDir = "/services/headscale/data";
 in {
   services.headscale = {
@@ -147,58 +133,7 @@ in {
   systemd.services.headscale.unitConfig.RequiresMountsFor = [ "/var/lib/headscale" ];
   systemd.services.headplane.unitConfig.RequiresMountsFor = [ "/var/lib/headplane" ];
 
-  # STUN for the embedded DERP (podman used to open it for the container).
+  # STUN for the embedded DERP.
   networking.firewall.allowedUDPPorts = [ stunPort ];
 
-  systemd.services.headscale-upgrade-path = {
-    description = "Bring headscale's database up to 0.28, one version at a time";
-    wantedBy = [ "headscale.service" ];
-    before = [ "headscale.service" ];
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    unitConfig.RequiresMountsFor = [ dataDir ];
-    path = [ pkgs.podman pkgs.coreutils pkgs.gnugrep pkgs.util-linux config.boot.zfs.package ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      TimeoutStartSec = "20min";
-    };
-    script = ''
-      set -euo pipefail
-      marker=${dataDir}/.upgrade-path
-      [ -f ${dataDir}/db.sqlite ] || { echo "no database yet, nothing to upgrade"; exit 0; }
-      done_to=$(cat "$marker" 2>/dev/null || echo 0.25.1)
-      newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
-
-      snapped=0
-      for v in ${lib.concatStringsSep " " upgradeSteps}; do
-        newer "$v" "$done_to" || continue
-        if [ "$snapped" = 0 ]; then
-          ds=$(findmnt -n -o SOURCE --target ${dataDir})
-          zfs snapshot "$ds@pre-headscale-$v-$(date +%Y%m%d-%H%M%S)"
-          snapped=1
-        fi
-        echo "migrating the database with headscale $v"
-        podman rm -f headscale-upgrade >/dev/null 2>&1 || true
-        podman run -d --name headscale-upgrade \
-          -v ${dataDir}:/var/lib/headscale \
-          -v ${upgradeConfig}:/etc/headscale/config.yaml:ro \
-          ${lib.optionalString edge.enable "-v ${extraRecords}:${extraRecords}:ro"} \
-          docker.io/headscale/headscale:v$v serve
-        ok=0
-        for _ in $(seq 120); do
-          if podman exec headscale-upgrade headscale nodes list >/dev/null 2>&1; then ok=1; break; fi
-          podman inspect -f '{{.State.Running}}' headscale-upgrade | grep -q true || break
-          sleep 2
-        done
-        podman logs --tail 20 headscale-upgrade || true
-        podman stop -t 30 headscale-upgrade >/dev/null || true
-        podman rm -f headscale-upgrade >/dev/null || true
-        [ "$ok" = 1 ] || { echo "headscale $v did not come up; database left at $done_to"; exit 1; }
-        echo "$v" > "$marker"
-        done_to=$v
-      done
-      echo "database at $done_to"
-    '';
-  };
 }
