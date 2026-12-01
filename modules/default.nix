@@ -10,4 +10,5 @@
   ./initrd-ssh-lockdown.nix
   ./tailscale-performance.nix
   ./protect-essentials.nix
+  ./dns-guard.nix
 ]

@@ -19,58 +19,7 @@
   networking.nameservers = lib.mkForce [ ];
   services.resolved.settings.Resolve.Domains = lib.mkForce [ ];
 
-  # Enforced, not assumed: no DNS leaves megakill in plain text. Port 53 may
-  # only go to resolved (127.0.0.53) and tailscale's resolver; DNS over TLS
-  # (853) only to Cloudflare, the fallback. Anything else is refused and logged
-  # ("dns-guard:" in journalctl -k), from megakill itself (OUTPUT) and from
-  # its containers and VMs (FORWARD): a program with its own resolver, or
-  # tailscale falling back to plain UDP, would show there. DNS over HTTPS is
-  # ordinary HTTPS and encrypted anyway.
-  networking.firewall.extraCommands = ''
-    for t in iptables ip6tables; do
-      $t -w -N dns-guard 2>/dev/null || $t -w -F dns-guard
-      $t -w -A dns-guard -m limit --limit 6/min -j LOG --log-prefix "dns-guard: "
-      $t -w -A dns-guard -j REJECT
-      for chain in OUTPUT FORWARD; do
-        for p in udp tcp; do
-          $t -w -D $chain -p $p --dport 53 -j dns-guard-53 2>/dev/null || true
-          $t -w -D $chain -p $p --dport 853 -j dns-guard-853 2>/dev/null || true
-        done
-      done
-    done
-
-    for t in iptables ip6tables; do
-      $t -w -N dns-guard-53 2>/dev/null || $t -w -F dns-guard-53
-      $t -w -N dns-guard-853 2>/dev/null || $t -w -F dns-guard-853
-    done
-    iptables -w -A dns-guard-53 -d 127.0.0.0/8 -j RETURN
-    iptables -w -A dns-guard-53 -d 100.100.100.100 -j RETURN
-    ip6tables -w -A dns-guard-53 -d ::1 -j RETURN
-    ip6tables -w -A dns-guard-53 -d fd7a:115c:a1e0::53 -j RETURN
-    iptables -w -A dns-guard-853 -d 1.1.1.1 -j RETURN
-    iptables -w -A dns-guard-853 -d 1.0.0.1 -j RETURN
-    for t in iptables ip6tables; do
-      $t -w -A dns-guard-53 -j dns-guard
-      $t -w -A dns-guard-853 -j dns-guard
-      for chain in OUTPUT FORWARD; do
-        for p in udp tcp; do
-          $t -w -I $chain -p $p --dport 53 -j dns-guard-53
-          $t -w -I $chain -p $p --dport 853 -j dns-guard-853
-        done
-      done
-    done
-  '';
-  networking.firewall.extraStopCommands = ''
-    for t in iptables ip6tables; do
-      for chain in OUTPUT FORWARD; do
-        for p in udp tcp; do
-          $t -w -D $chain -p $p --dport 53 -j dns-guard-53 2>/dev/null || true
-          $t -w -D $chain -p $p --dport 853 -j dns-guard-853 2>/dev/null || true
-        done
-      done
-      for c in dns-guard-53 dns-guard-853 dns-guard; do
-        $t -w -F $c 2>/dev/null || true; $t -w -X $c 2>/dev/null || true
-      done
-    done
-  '';
+  # Enforced, not assumed (modules/dns-guard.nix): verified 2026-12-01 with
+  # tcpdump, no port 53 or 853 left megakill even for uncached names.
+  homelab.dnsGuard.mode = "enforce";
 }
