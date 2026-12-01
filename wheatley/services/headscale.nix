@@ -78,6 +78,9 @@ let
     dns = {
       magic_dns = true;
       base_domain = "whimsy.ts";
+      # Clients forward to these over DNS over HTTPS only because tailscale knows
+      # Cloudflare's DoH endpoint; an unknown resolver would get plain text
+      # (megakill/networking.nix relies on this).
       nameservers = {
         global = [ "1.1.1.1" "1.0.0.1" "2606:4700:4700::1111" "2606:4700:4700::1001" ];
         split = { };
