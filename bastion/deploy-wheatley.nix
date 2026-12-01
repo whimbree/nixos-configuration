@@ -71,4 +71,12 @@ in {
     wantedBy = [ "timers.target" ];
     timerConfig.OnCalendar = "*-*-* 05:30:00";
   };
+
+  # Its host key, so the push can check it (wheatley's is in
+  # replication.nix). Without it the 2026-11-30 push failed with "Host key
+  # verification failed". Recorded when atlas was installed (2026-11-28).
+  programs.ssh.knownHosts.atlas = lib.mkIf atlas.installed {
+    hostNames = [ "atlas" "atlas.whimsy.ts" atlas.tailnetIp ];
+    publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAlBO0wwktbt2Z1YOE0AU27vJsyThpVmwm1P7KDAZdNs";
+  };
 }
