@@ -26,7 +26,10 @@ let
     (name: { inherit name; type = "A"; value = edge.tunnel.home.tailnetIp; })
     (lib.filter (n: n != "_" && !(lib.hasInfix "*" n)) (lib.attrNames gatewayVhosts)))
     # bastion's initrd on its unlock tunnel (ssh -J wheatley root@bastion-unlock).
-    ++ [{ name = "bastion-unlock.whimsy.ts"; type = "A"; value = edge.tunnel.initrd.ip; }]));
+    ++ [{ name = "bastion-unlock.whimsy.ts"; type = "A"; value = edge.tunnel.initrd.ip; }]
+    # headplane, served on the tailnet only (services/nginx.nix): wheatley's
+    # tailnet address.
+    ++ [{ name = "headplane.whimsical.cloud"; type = "A"; value = "100.64.0.3"; }]));
 
   stunPort = if edge.enable then 3479 else 3478;
 
