@@ -15,6 +15,12 @@
   services.openssh.openFirewall = false;
 
   # make the tailscale binary available to all users
+  # headplane is served on the tailnet only, by a name headscale's DNS gives
+  # out (wheatley/services/nginx.nix). megakill asks public DNS servers too, and
+  # takes whichever answers first, which is never tailscale's, so pin it.
+  # Remove once tailscale is megakill's only DNS route.
+  networking.hosts."100.64.0.3" = [ "headplane.whimsical.cloud" ];
+
   environment.systemPackages = [
     pkgs.tailscale
     # deploy .#wheatley --ssh-user bree --interactive-sudo true (flake.nix)
