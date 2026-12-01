@@ -67,8 +67,10 @@ in {
         iptables -I INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
 
         # Allow NFS from VMs specifically
-        iptables -I INPUT -s 10.0.0.0/20 -p tcp --dport 2049 -j ACCEPT
-
+        # NFS: only the VMs marked nfsClient in the registry (12 of 16 on
+        # 2026-12-01; not the gateway). Unforgeable since the anti-spoofing
+        # rules (vmLinks).
+        ${lib.concatMapStrings (vm: "iptables -I INPUT -s ${vm.ip} -p tcp --dport 2049 -j ACCEPT\n") (lib.attrValues (lib.filterAttrs (_: vm: vm.nfsClient) vmLib.getAllVMs))}
         # Block VMs from accessing the hypervisor itself (new connections only)
         iptables -A INPUT -s 10.0.0.0/20 -j DROP
 

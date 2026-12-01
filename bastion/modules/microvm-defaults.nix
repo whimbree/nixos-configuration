@@ -33,11 +33,10 @@ in {
       "net.netfilter.nf_conntrack_max" = lib.mkDefault "65536";
     };
 
-    # Performance optimizations - disable expensive mitigations in VMs
-    kernelParams = [
-      "retbleed=off"
-      "gather_data_sampling=off" # Downfall mitigation
-    ];
+    # CPU vulnerability mitigations stay on in the guests (2026-12-01; until
+    # then retbleed was off): they protect each guest's kernel from its own
+    # processes, e.g. a compromised service reading the VM's secrets. The
+    # host has its own. Costs a few percent on system-call-heavy loads (Zen 2).
   };
 
   # Default to tmpfs root for stateless VMs
@@ -431,6 +430,14 @@ in {
     algorithm = "zstd";
     memoryPercent = 50;
   };
+
+  # NFS from bastion is only reachable for VMs marked nfsClient in the
+  # registry (bastion/networking.nix): catch a VM that mounts it unmarked.
+  assertions = [{
+    assertion = vmConfig.nfsClient
+      || !(lib.any (fs: fs.fsType == "nfs" || fs.fsType == "nfs4") (lib.attrValues config.fileSystems));
+    message = "${vmName} mounts NFS from bastion: set nfsClient = true in bastion/vm-registry.nix";
+  }];
 
   # Hand cold page cache back to the host: every 10 minutes, reclaim the
   # inactive file cache beyond 256 MiB (memory.reclaim takes the least

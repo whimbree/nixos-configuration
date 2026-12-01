@@ -6,6 +6,10 @@
   defaults = {
     hypervisor = "bastion";
     observability = true;
+    # Mounts something from bastion over NFS. Only these VMs may reach its
+    # NFS server (bastion/networking.nix); a VM with NFS mounts that isn't
+    # marked fails its own build (microvm-defaults.nix).
+    nfsClient = false;
   };
 
   vms = {
@@ -21,6 +25,7 @@
     airvpn-sweden = {
       tier = 1;
       index = 1;
+      nfsClient = true;
       autostart = true;
       description = "Airvpn Sweden + Tailscale";
     };
@@ -43,6 +48,7 @@
     airvpn-switzerland = {
       tier = 1;
       index = 4;
+      nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/airvpn-switzerland.yaml (ntfy token)
       description = "Airvpn Switzerland + Tailscale";
@@ -51,6 +57,7 @@
     webrtc = {
       tier = 1;
       index = 5;
+      nfsClient = true;
       autostart = true;
       sops = true; # derive an age key image; secrets/bastion/webrtc.yaml
       description = "WebRTC services (coturn, LiveKit)";
@@ -78,6 +85,7 @@
     jellyfin = {
       tier = 2;
       index = 1;
+      nfsClient = true;
       autostart = true;
       description = "Jellyfin 10.11.x";
     };
@@ -85,6 +93,7 @@
     filebrowser = {
       tier = 2;
       index = 2;
+      nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/filebrowser.yaml
       description = "Filebrowser";
@@ -93,6 +102,7 @@
     navidrome = {
       tier = 2;
       index = 4;
+      nfsClient = true;
       autostart = true;
       description = "Navidrome music server";
     };
@@ -100,6 +110,7 @@
     immich = {
       tier = 3;
       index = 1;
+      nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/immich.yaml (ntfy token)
       description = "Immich";
@@ -108,6 +119,7 @@
     nextcloud = {
       tier = 3;
       index = 2;
+      nfsClient = true;
       autostart = true;
       description = "Nextcloud";
     };
@@ -122,6 +134,7 @@
     sftpgo = {
       tier = 3;
       index = 5;
+      nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/sftpgo.yaml (ntfy token)
       description = "SFTPGo";
@@ -130,6 +143,7 @@
     webdav = {
       tier = 3;
       index = 6;
+      nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/webdav.yaml (ntfy token)
       description = "Webdav for Duplicati backups";
@@ -138,6 +152,7 @@
     fluxer = {
       tier = 3;
       index = 7;
+      nfsClient = true;
       autostart = true;
       sops = true; # derive an age key image; secrets/bastion/fluxer.yaml
       description = "Fluxer chat server";
@@ -153,6 +168,7 @@
     observability = {
       tier = 3;
       index = 9;
+      nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/observability.yaml
       description = "ClickStack observability platform";
