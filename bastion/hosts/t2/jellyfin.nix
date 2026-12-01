@@ -157,7 +157,8 @@ in {
     ];
   };
 
-  boot.kernelParams = [ "mitigations=off" ];
+  # CPU mitigations on, as in every guest (microvm-defaults.nix): Jellyfin
+  # is the most exposed VM, and transcoding runs on the GPU.
 
   # NVIDIA driver is unfree; mkMicroVM doesn't pull in profiles/common.nix.
   nixpkgs.config.allowUnfree = true;

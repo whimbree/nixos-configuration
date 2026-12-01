@@ -14,7 +14,8 @@ let
        || !(builtins.isInt (merged.tier or null))
        || !(builtins.isInt (merged.index or null))
        || !(builtins.isString (merged.hypervisor or null))
-       || !(builtins.isBool (merged.observability or null)))
+       || !(builtins.isBool (merged.observability or null))
+       || !(builtins.isBool (merged.nfsClient or null)))
     (builtins.attrNames registeredVMs);
 
   # VM calculation functions

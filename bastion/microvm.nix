@@ -27,6 +27,12 @@ in {
   # when kvm_amd next loads, i.e. after a reboot.
   boot.extraModprobeConfig = "options kvm_amd nested=0";
 
+  # No Kernel Samepage Merging (microvm.nix turns it on): pages shared between
+  # VMs are a classic side channel across VM boundaries. Saved ~440 MB on
+  # 2026-12-01, at ~2% of a core for ksmd. "unmerge" (2) at boot undoes any
+  # merging; with the option off nothing starts it again.
+  hardware.ksm.enable = false;
+
   microvm = {
     # The VM runners are managed imperatively in /var/lib/microvms. Keeping
     # only the autostart names here prevents a bastion rebuild from pulling
