@@ -15,7 +15,11 @@
   services.openssh.openFirewall = false;
 
   # make the tailscale binary available to all users
-  environment.systemPackages = [ pkgs.tailscale ];
+  environment.systemPackages = [
+    pkgs.tailscale
+    # deploy .#wheatley --ssh-user bree --interactive-sudo true (flake.nix)
+    pkgs.deploy-rs
+  ];
 
   # needed for tailscale exit node
   boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
