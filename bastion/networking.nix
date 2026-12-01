@@ -20,6 +20,31 @@ let
   observabilityOtlpAccepts = lib.concatMapStrings (ip: ''
     iptables -I FORWARD -s ${ip} -d ${observability.vm.ip} -p tcp --dport ${toString observability.ports.otlpGrpc} -j ACCEPT
   '') observability.producers.directMicrovmIps;
+
+  # Every VM link (vmTNN, one per VM) and the one source address that belongs
+  # on it. The policy below trusts VMs by address (tier 0 may reach every
+  # VM, NFS exports per address); without this, a VM could send from its own
+  # link with the gateway's address and be treated as the gateway. TCP
+  # mostly fails that way (the replies go to the real owner), UDP and ICMP
+  # don't.
+  vmLinks = lib.flatten (map (tier: map (vm: {
+    link = "vm${toString (tier * 100 + vm)}";
+    ip = "10.0.${toString tier}.${toString vm}";
+  }) (lib.genList (i: i) maxVMsPerTier)) (lib.genList (i: i) maxTiers));
+  antiSpoof = ''
+    # Anti-spoofing (vmLinks above), in raw: before NAT, routing and the
+    # policy. Logged as "vm-spoof:".
+    iptables -t raw -D PREROUTING -i vm+ -j vm-antispoof 2>/dev/null || true
+    iptables -t raw -N vm-antispoof 2>/dev/null || iptables -t raw -F vm-antispoof
+    ${lib.concatMapStrings (l: "iptables -t raw -A vm-antispoof -i ${l.link} -s ${l.ip} -j RETURN\n") vmLinks}
+    iptables -t raw -A vm-antispoof -m limit --limit 6/min -j LOG --log-prefix "vm-spoof: "
+    iptables -t raw -A vm-antispoof -j DROP
+    iptables -t raw -I PREROUTING -i vm+ -j vm-antispoof
+    # The VM links carry no IPv6 beyond link-local: nothing from them is
+    # forwarded over it.
+    ip6tables -D FORWARD -i vm+ -j DROP 2>/dev/null || true
+    ip6tables -I FORWARD -i vm+ -j DROP
+  '';
 in {
   imports = [ ./edge.nix ];
 
@@ -28,6 +53,7 @@ in {
     firewall = {
       enable = true;
       extraCommands = ''
+        ${antiSpoof}
         # Flush stale NAT/FORWARD rules from previous runs before re-adding
         # Without this, nixos-rebuild appends duplicates and old service rules persist
         iptables -t nat -F PREROUTING
@@ -103,7 +129,12 @@ in {
           address = [ "10.0.0.0/32" ];
           routes =
             [{ Destination = "10.0.${toString tier}.${toString vm}/32"; }];
-          networkConfig = { IPv4Forwarding = true; };
+          networkConfig = {
+            IPv4Forwarding = true;
+            # Second layer to the anti-spoofing rules: a packet only counts if
+            # its source is routed back out of the link it arrived on.
+            IPv4ReversePathFilter = "strict";
+          };
         };
       }) (lib.genList (i: i) maxVMsPerTier)) (lib.genList (i: i) maxTiers)));
 
