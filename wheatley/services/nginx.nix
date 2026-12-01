@@ -103,6 +103,25 @@ in {
             proxy_buffering off;
           '';
         };
+        # headplane is only on the tailnet now (headplane.whimsical.cloud below).
+        locations."/admin/".return = "404";
+      };
+
+      # headplane, the admin UI for the whole tailnet, for tailnet devices only:
+      # headscale's DNS resolves this name to wheatley's tailnet address
+      # (services/headscale.nix), and anyone reaching it some other way, e.g.
+      # by asking the public address for it, is refused. headscale itself stays
+      # on headscale.whimsical.cloud, public: devices log in there from anywhere.
+      "headplane.whimsical.cloud" = {
+        useACMEHost = "whimsical.cloud";
+        forceSSL = true;
+        http2 = true;
+        extraConfig = ''
+          allow 100.64.0.0/10;
+          allow fd7a:115c:a1e0::/48;
+          deny all;
+        '';
+        locations."/".return = "302 /admin/";
         locations."/admin/" = {
           proxyPass = "http://127.0.0.1:3000";
           proxyWebsockets = true;
