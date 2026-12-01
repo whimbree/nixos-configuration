@@ -6,7 +6,6 @@
     ./memory.nix
     ./persist.nix
     ./sops.nix
-    ./virtualisation.nix
     ./tailscale.nix
     ./services.nix
     ./backup.nix

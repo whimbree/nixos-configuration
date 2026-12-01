@@ -8,19 +8,6 @@
     # ./services/socks-proxy.nix
   ];
 
-  # docker image auto update tool
-  virtualisation.oci-containers.containers."watchtower" = {
-    autoStart = true;
-    image = "docker.io/containrrr/watchtower";
-    volumes = [ "/var/run/podman/podman.sock:/var/run/docker.sock" ];
-    environment = {
-      TZ = "America/New_York";
-      WATCHTOWER_CLEANUP = "true";
-      WATCHTOWER_NO_RESTART = "true";
-      # Run every day at 1:00 EDT
-      WATCHTOWER_SCHEDULE = "0 0 1 * * *";
-    };
-  };
 
   systemd.services.sockd = {
     description = "microsocks SOCKS5 proxy";
