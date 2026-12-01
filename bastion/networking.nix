@@ -129,12 +129,11 @@ in {
           address = [ "10.0.0.0/32" ];
           routes =
             [{ Destination = "10.0.${toString tier}.${toString vm}/32"; }];
-          networkConfig = {
-            IPv4Forwarding = true;
-            # Second layer to the anti-spoofing rules: a packet only counts if
-            # its source is routed back out of the link it arrived on.
-            IPv4ReversePathFilter = "strict";
-          };
+          # No strict reverse-path filtering here: it broke the relay (the edge
+          # tunnel's policy routing, edge.nix) on 2026-11-30, cutting the sites
+          # off from outside the tailnet. The anti-spoofing rules (vmLinks,
+          # antiSpoof above) do that job, per link.
+          networkConfig = { IPv4Forwarding = true; };
         };
       }) (lib.genList (i: i) maxVMsPerTier)) (lib.genList (i: i) maxTiers)));
 
