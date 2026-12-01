@@ -1,6 +1,33 @@
 { config, pkgs, ... }: {
   # enable tailscale
-  services.tailscale = { enable = true; };
+  # Tailnet DNS for the tailnet's own names only (whimsy.ts: `ssh bastion`),
+  # set below; everything else through Cloudflare over TLS. Tailscale would
+  # take every name (~.), giving gatus and lego the tailnet's extra records
+  # instead of the public answers, and making this host's DNS depend on the
+  # headscale it runs.
+  services.tailscale = {
+    enable = true;
+    extraSetFlags = [ "--accept-dns=false" ];
+  };
+
+  systemd.services.tailscale-dns-whimsy = {
+    description = "Resolve the tailnet's own names (whimsy.ts) through tailscale";
+    after = [ "tailscaled.service" ];
+    bindsTo = [ "tailscaled.service" ];
+    wantedBy = [ "tailscaled.service" ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    path = [ pkgs.systemd pkgs.iproute2 ];
+    script = ''
+      for _ in $(seq 60); do ip link show tailscale0 >/dev/null 2>&1 && break; sleep 1; done
+      resolvectl dns tailscale0 100.100.100.100
+      resolvectl domain tailscale0 whimsy.ts
+      resolvectl default-route tailscale0 false
+      # tailscale's resolver is on this machine: no TLS to it, and its
+      # made-up .ts names carry no DNSSEC.
+      resolvectl dnsovertls tailscale0 no
+      resolvectl dnssec tailscale0 no
+    '';
+  };
 
   # Headscale (our control plane) runs on this same host behind nginx, so on a
   # cold boot tailscaled can come up before Headscale is serving, leaving the

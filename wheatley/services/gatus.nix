@@ -33,7 +33,7 @@ let
     # Public DNS, not MagicDNS: tailnet devices get bastion's tailnet address
     # for these names (headscale extra_records), and this must keep checking
     # what visitors reach.
-    client.dns-resolver = "tcp://1.1.1.1:53";
+    client.dns-resolver = "tcp://127.0.0.53:53"; # resolved: Cloudflare over TLS
     conditions = [
       "[CONNECTED] == true"
       "[STATUS] < 500"
@@ -82,15 +82,15 @@ let
       group = "bastion";
       url = "tcp://git.bspwr.com:22"; # git@git.bspwr.com, through the relay
       inherit interval;
-      client.dns-resolver = "tcp://1.1.1.1:53";
+      client.dns-resolver = "tcp://127.0.0.53:53"; # resolved: Cloudflare over TLS
       conditions = [ "[CONNECTED] == true" ];
       alerts = ntfyAlert;
     }
   ];
 
   # Physical hosts pinged directly over Tailscale (Gatus has CAP_NET_RAW for
-  # ICMP). Catches a box being down even when it serves no public HTTP. The
-  # short MagicDNS name resolves via the resolver's search domain (whimsy.ts).
+  # ICMP). Catches a box being down even when it serves no public HTTP. By
+  # tailnet address: wheatley doesn't use MagicDNS (wheatley/tailscale.nix).
   mkHostPing = host: {
     name = host;
     group = "hosts";
@@ -100,7 +100,7 @@ let
     alerts = ntfyAlert;
   };
   hostEndpoints = [
-    (mkHostPing "bastion")
+    ((mkHostPing "bastion") // { url = "icmp://100.64.0.4"; })
     # The workstation, which also pulls bastion's backups to lake. Alert
     # after 10 minutes (30 checks) so a reboot doesn't page.
     # By address: in headscale the name "megakill" still belongs to an old,
@@ -121,7 +121,7 @@ let
       group = "infra";
       url = "https://${atlas.publicName}/v1/health";
       inherit interval;
-      client.dns-resolver = "tcp://1.1.1.1:53";
+      client.dns-resolver = "tcp://127.0.0.53:53"; # resolved: Cloudflare over TLS
       conditions = [
         "[CONNECTED] == true"
         "[STATUS] == 200"

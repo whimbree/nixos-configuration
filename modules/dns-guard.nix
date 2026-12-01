@@ -39,6 +39,14 @@ in {
   };
 
   config = lib.mkIf (cfg.mode != "off" && config.networking.firewall.enable) {
+    # lego's DNS-01 check for certificates: its authoritative check asks the
+    # zone's nameservers in plain DNS; the recursive one, through resolved, is
+    # encrypted and still waits for the record to be visible.
+    security.acme.defaults = {
+      dnsAuthoritativePropagationCheck = false;
+      dnsResolver = "127.0.0.53:53";
+    };
+
     assertions = [{
       assertion = !config.networking.nftables.enable;
       message = "modules/dns-guard.nix writes iptables rules; this host uses nftables.";
