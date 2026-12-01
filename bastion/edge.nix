@@ -66,6 +66,13 @@ in
         Scope = "link";
       }];
       routingPolicyRules = [
+        # Anything addressed to a VM goes out its own link (main table), even
+        # with an edge mark. Besides being right, this is what lets the VM
+        # links filter reverse paths strictly (bastion/networking.nix): with
+        # src_valid_mark on (tailscale sets it), the reverse check for a
+        # marked reply from the gateway otherwise found wg-edge, not vm1, and
+        # dropped every relayed connection (2026-11-30).
+        { To = edge.vmSubnet; Table = "main"; Priority = 97; }
         # Replies on connections that came in through the house: main table.
         { FirewallMark = "${routing.homeMark}/${markMask}"; Table = "main"; Priority = 99; }
         # Replies on connections that came in through the tunnel.
