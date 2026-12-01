@@ -12,9 +12,12 @@
 
   systemd.services.tailscale-dns-whimsy = {
     description = "Resolve the tailnet's own names (whimsy.ts) through tailscale";
-    after = [ "tailscaled.service" ];
+    # After tailscaled-set has applied --accept-dns=false, or tailscale would
+    # take the link back; also on every switch, not only when tailscaled starts.
+    after = [ "tailscaled.service" "tailscaled-set.service" ];
     bindsTo = [ "tailscaled.service" ];
-    wantedBy = [ "tailscaled.service" ];
+    wantedBy = [ "tailscaled.service" "multi-user.target" ];
+    restartTriggers = [ (builtins.toJSON config.services.tailscale.extraSetFlags) ];
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
     path = [ pkgs.systemd pkgs.iproute2 ];
     script = ''
