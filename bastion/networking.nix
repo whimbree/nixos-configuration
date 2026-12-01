@@ -63,16 +63,30 @@ in {
         # Set default forward policy to DROP (secure by default)
         iptables -P FORWARD DROP
 
-        # Allow return traffic to hypervisor for connections it initiated
-        iptables -I INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
-
-        # Allow NFS from VMs specifically
+        # What the VMs may open on bastion itself, in a chain of its own that
+        # is rebuilt on every reload. Until 2026-12-01 these rules went
+        # straight into INPUT, which no reload flushes: they piled up, and an
+        # old "NFS from all VMs" rule outlived its replacement.
+        for rule in \
+          "-m state --state ESTABLISHED,RELATED -j ACCEPT" \
+          "-s 10.0.0.0/20 -p tcp --dport 2049 -j ACCEPT" \
+          "-s 10.0.0.0/20 -j DROP"; do
+          while iptables -D INPUT $rule 2>/dev/null; do :; done
+        done
+        ${lib.concatMapStrings (vm: ''
+          while iptables -D INPUT -s ${vm.ip} -p tcp --dport 2049 -j ACCEPT 2>/dev/null; do :; done
+        '') (lib.attrValues vmLib.getAllVMs)}
+        iptables -D INPUT -s 10.0.0.0/20 -j vm-input 2>/dev/null || true
+        iptables -N vm-input 2>/dev/null || iptables -F vm-input
+        # Replies to connections bastion opened.
+        iptables -A vm-input -m state --state ESTABLISHED,RELATED -j ACCEPT
         # NFS: only the VMs marked nfsClient in the registry (12 of 16 on
         # 2026-12-01; not the gateway). Unforgeable since the anti-spoofing
         # rules (vmLinks).
-        ${lib.concatMapStrings (vm: "iptables -I INPUT -s ${vm.ip} -p tcp --dport 2049 -j ACCEPT\n") (lib.attrValues (lib.filterAttrs (_: vm: vm.nfsClient) vmLib.getAllVMs))}
-        # Block VMs from accessing the hypervisor itself (new connections only)
-        iptables -A INPUT -s 10.0.0.0/20 -j DROP
+        ${lib.concatMapStrings (vm: "iptables -A vm-input -s ${vm.ip} -p tcp --dport 2049 -j ACCEPT\n") (lib.attrValues (lib.filterAttrs (_: vm: vm.nfsClient) vmLib.getAllVMs))}
+        # Nothing else on bastion itself.
+        iptables -A vm-input -j DROP
+        iptables -I INPUT -s 10.0.0.0/20 -j vm-input
 
         # NAT: Masquerade all VM traffic going out to the internet via enp1s0
         # This makes VM traffic appear to come from the hypervisor's IP
