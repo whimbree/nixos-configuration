@@ -195,12 +195,16 @@ for f in /services/*.img /microvms/*/*.img /blockchain/*.img "$KEYS"/*.img; do
   expect_denied "vm-$SANDBOXED cannot read $f" "vm-$SANDBOXED" "" head -c1 -- "$f"; n=$((n + 1))
 done
 [ "$n" -gt 0 ] || error "found no other guests' images to test"
+# Its sops key image, if it has one (not every VM does).
+haskey=""; [ -f "$KEYS/$SANDBOXED.img" ] && haskey=1
 # Outside its unit, not even its own key: the key directory is root:microvm.
-expect_denied "vm-$SANDBOXED cannot read its own key outside its unit" "vm-$SANDBOXED" "" head -c1 -- "$KEYS/$SANDBOXED.img"
-# Inside its unit's mount and PID namespaces (PrivatePIDs: its /proc) and root, as its user: its own key,
-# nothing else. This tests what it can see and its file permissions, not its
-# seccomp filters, capabilities or device policy (those: 5c). Only
-# /nix/store exists in there: tools by their store paths.
+if [ -n "$haskey" ]; then
+  expect_denied "vm-$SANDBOXED cannot read its own key outside its unit" "vm-$SANDBOXED" "" head -c1 -- "$KEYS/$SANDBOXED.img"
+else skip "$SANDBOXED has no sops key image"; fi
+# Inside its unit's mount namespace and root, as its user. This tests what
+# it can see and its file permissions, not its seccomp filters, capabilities
+# or device policy (those: 5c). Only /nix/store exists in there: tools by
+# their store paths.
 # The store path of each tool's own link, not fully resolved: coreutils
 # is one multi-call binary that needs the name it is called by.
 storetool() { printf '%s/%s' "$(dirname -- "$(realpath -- "$(command -v "$1")")")" "$1"; }
@@ -215,12 +219,29 @@ ig=$(awk '$1 == "Uid:" {u=$2} $1 == "Groups:" {$1=""; g=$0} END {print u "|" g}'
 if [ "${ig%%|*}" != "$(id -u "vm-$SANDBOXED")" ] || [ -n "${ig#*|}" ]; then
   die "nsenter did not give the expected identity (uid|groups): $ig; output: ${raw:0:300}"
 fi
-if inside "$HEAD" -c1 -- "$KEYS/$SANDBOXED.img" >/dev/null 2>&1; then
-  pass "MOUNT NS: $SANDBOXED reads its own key (control)"
-else error "MOUNT NS: $SANDBOXED cannot read its own key"; fi
-keys=$(inside "$LS" -A -- "$KEYS" 2>&1) || true
-[ "$keys" = "$SANDBOXED.img" ] && pass "MOUNT NS: only its own key exists" || fail "MOUNT NS: keys: $keys"
-for p in /microvms /services /blockchain /home /root /etc/nixos /persist/etc/ssh "$STATE/$LEGACY"; do
+if [ -n "$haskey" ]; then
+  if inside "$HEAD" -c1 -- "$KEYS/$SANDBOXED.img" >/dev/null 2>&1; then
+    pass "MOUNT NS: $SANDBOXED reads its own key (control)"
+  else error "MOUNT NS: $SANDBOXED cannot read its own key"; fi
+  keys=$(inside "$LS" -A -- "$KEYS" 2>&1) || true
+  [ "$keys" = "$SANDBOXED.img" ] && pass "MOUNT NS: only its own key exists" || fail "MOUNT NS: keys: $keys"
+else
+  keys=$(inside "$LS" -A -- "$KEYS" 2>/dev/null) || true
+  [ -z "$keys" ] && pass "MOUNT NS: no key images visible (it has none)" || fail "MOUNT NS: keys: $keys"
+fi
+# Disk directories: present only for its own disks, and holding only those.
+extra=""
+case $SANDBOXED in jellyfin) extra=jellyfin-config.img;; airvpn-switzerland) extra=monerod.img;; esac
+for p in /microvms /services /blockchain; do
+  if [ ! -e "$root$p" ]; then pass "$SANDBOXED's VMM does not see $p"; continue; fi
+  if ! entries=$(ls -A -- "$root$p" 2>&1); then error "cannot list the VMM's $p: $entries"; continue; fi
+  bad=""
+  for e in $entries; do
+    if [ "$e" != "$SANDBOXED" ] && [ "$e" != "$SANDBOXED.img" ] && [ "$e" != "$extra" ]; then bad+="$e "; fi
+  done
+  [ -z "$bad" ] && pass "$SANDBOXED's VMM sees in $p only its own: $(xargs <<<"$entries")" || fail "$SANDBOXED's VMM sees in $p: $bad"
+done
+for p in /home /root /etc/nixos /persist/etc/ssh "$STATE/$LEGACY"; do
   if [ -e "$root$p" ]; then fail "$SANDBOXED's VMM sees $p"; else pass "$SANDBOXED's VMM does not see $p"; fi
 done
 if extra=$(find "$root/var/lib" -mindepth 1 -maxdepth 2 ! -path "$root$STATE" ! -path "$root$STATE/$SANDBOXED" -printf '/var/lib/%P '); then :; else error "cannot list the VMM's /var/lib"; fi
