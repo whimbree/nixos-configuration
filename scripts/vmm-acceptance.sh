@@ -320,7 +320,7 @@ find "/proc/$pid/fd" -lname /dev/kvm 2>/dev/null | grep -q . \
   && pass "the VMM holds /dev/kvm (control: authorized access works)" || fail "the VMM has no /dev/kvm open"
 devs=$(find "$root/dev" \( -type c -o -type b \) -printf '%P\n') || error "find failed on the VMM's /dev"
 devs=$(sort <<<"$devs" | tr '\n' ' ')
-allowed=" full kvm net/tun null ptmx pts/ptmx random tty urandom zero "
+allowed=" full kvm net/tun null ptmx random tty urandom zero "
 unexpected=""; for x in $devs; do [[ "$allowed" == *" $x "* ]] || unexpected+="$x "; done
 [ -n "$devs" ] || error "could not list the VMM's /dev"
 [ -z "$unexpected" ] && pass "the VMM's /dev holds only allowed devices (recursive)" || fail "unexpected devices: $unexpected"
@@ -339,16 +339,18 @@ echo "== 6. Nix daemon access"
 # counts only if the daemon itself logged refusing that user.
 NIX=$(realpath -- "$(command -v nix)")
 nixtry() { # user; with its own private HOME
+  # Lix: "store ping" (no "store info"). The daemon runs as one unit per
+  # connection (nix-daemon@...), hence the pattern below.
   local nh; scratchdir nh; chown -- "$1" "$nh" && chmod 0700 "$nh" || die "nix home for $1"
   runuser -u "$1" -- env HOME="$nh" XDG_CACHE_HOME="$nh" \
-    "$NIX" --extra-experimental-features nix-command store info --store daemon >/dev/null 2>&1
+    "$NIX" --extra-experimental-features nix-command store ping --store daemon >/dev/null 2>&1
 }
 if nixtry wheatley-deploy; then pass "wheatley-deploy can use the nix-daemon"
 else fail "wheatley-deploy cannot use the nix-daemon (tonight's VPS deploys would fail)"; fi
 for u in microvm "vm-$SANDBOXED" nobody; do
   since=$(date +%s)
   if nixtry "$u"; then fail "$u can use the nix-daemon"
-  elif journalctl -u nix-daemon --since "@$since" -o cat 2>/dev/null | grep -q "'$u' is not allowed to connect"; then
+  elif journalctl -u 'nix-daemon*' --since "@$since" -o cat 2>/dev/null | grep -q "'$u' is not allowed to connect"; then
     pass "$u cannot use the nix-daemon (refused by the daemon)"
   else error "$u: nix failed, but the daemon logged no refusal"; fi
 done
