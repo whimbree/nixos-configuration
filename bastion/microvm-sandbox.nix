@@ -24,6 +24,7 @@
 # separate steps.
 let
   stateDir = "/var/lib/microvms";
+  keyDir = "/persist/etc/sops/vm-keys";
   vmLib = import ./lib/vm-lib.nix { inherit lib; };
   sandboxed = lib.filterAttrs (_: vm: vm.vmmSandbox) vmLib.getAllVMs;
 
@@ -120,7 +121,8 @@ in {
       requiredBy = [ "microvm@${name}.service" ];
       before = [ "microvm@${name}.service" ];
       requires = [ "microvm-verify@${name}.service" ];
-      after = [ "microvm-verify@${name}.service" ];
+      # After its key unit too: it may (re)build the key image.
+      after = [ "microvm-verify@${name}.service" "derive-vm-key-${name}.service" ];
       serviceConfig.Type = "oneshot";
       path = [ pkgs.coreutils pkgs.findutils ];
       script = ''
@@ -131,6 +133,13 @@ in {
           ! -name current ! -name booted ! -name flake ! -name toplevel \
           ! -name '*.untrusted' \
           -exec chown -h ${user name}:${user name} {} +
+        # Its key image, readable by it alone, whatever its key unit last did
+        # (2026-12-03: one still active from before kept group microvm, and
+        # the VMM could not open it).
+        k=${keyDir}/${name}.img
+        if [ -f "$k" ] && [ ! -L "$k" ]; then
+          chown root:${user name} "$k"; chmod 0440 "$k"
+        fi
       '';
     };
 
