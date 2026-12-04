@@ -25,7 +25,7 @@ KEYS=/persist/etc/sops/vm-keys
 STORE_RE='^/nix/store/[0-9a-z]{32}-[^/]+$'
 
 fails=0 passes=0 errors=0 skips=0
-restart_result="" restart_ok=""
+restart_result="" restart_ok="" clean=()
 pass()  { printf '  PASS   %s\n' "$*"; passes=$((passes + 1)); }
 fail()  { printf '  FAIL   %s\n' "$*"; fails=$((fails + 1)); }
 error() { printf '  ERROR  %s\n' "$*"; errors=$((errors + 1)); }
@@ -91,6 +91,13 @@ if [ "${1:-}" = --restart ]; then
     | grep -E "stop-sigterm' timed out|with signal SIGKILL" || true)
   restart_result="restart took ${took}s"
   [ -z "$killed" ] && restart_ok=1 || restart_ok=""
+  # And the guests must have shut down, not been cut off: Firecracker's
+  # Ctrl-Alt-Del makes them reboot (reboot=k), which ends the VMM.
+  clean=()
+  for v in "$SANDBOXED" "$LEGACY"; do
+    journalctl -u "microvm@$v" --since "@$t0" -o cat 2>/dev/null | grep -q "reboot: Restarting system" \
+      && clean+=("$v:yes") || clean+=("$v:no")
+  done
   for _ in $(seq 60); do
     [ "$(systemctl is-active "microvm@$SANDBOXED")" = active ] \
       && [ "$(systemctl is-active "microvm@$LEGACY")" = active ] && break
@@ -119,6 +126,10 @@ pass "$SANDBOXED and $LEGACY active"
 if [ -n "${restart_result:-}" ]; then
   [ -n "$restart_ok" ] && pass "both stopped without timeout or SIGKILL ($restart_result)" \
     || fail "a stop timed out or needed SIGKILL ($restart_result)"
+  for c in "${clean[@]}"; do
+    [ "${c#*:}" = yes ] && pass "${c%%:*}: guest shut down cleanly on stop" \
+      || fail "${c%%:*}: guest did not shut down on stop (power cut)"
+  done
 fi
 kvm=$(getent group kvm | cut -d: -f3)
 field() { awk -v k="$2:" '$1 == k {$1=""; sub(/^ /, ""); print}' "/proc/$1/status"; }
