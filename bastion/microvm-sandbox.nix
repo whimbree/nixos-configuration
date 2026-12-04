@@ -113,10 +113,13 @@ in {
     # pointers root must keep (microvm-confine.nix).
     "microvm-sandbox-own@${name}" = {
       description = "Hand ${name}'s MicroVM files to its own user";
-      wantedBy = [ "microvm@${name}.service" ];
+      # Required at each start (fails closed), after the pointer check; not
+      # lasting, so a switch that changes it restarts no VM.
+      requiredBy = [ "microvm@${name}.service" ];
       before = [ "microvm@${name}.service" ];
-      after = [ "microvm-confine-pointers.service" ];
-      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+      requires = [ "microvm-verify@${name}.service" ];
+      after = [ "microvm-verify@${name}.service" ];
+      serviceConfig.Type = "oneshot";
       path = [ pkgs.coreutils pkgs.findutils ];
       script = ''
         d=${stateDir}/${name}
