@@ -81,7 +81,14 @@ in {
   ) vmLib.getAllVMs);
 
   systemd.services = lib.mkMerge ([
-    { "microvm@".serviceConfig.SupplementaryGroups = [ "kvm" ]; }
+    {
+      # microvm.nix sets Group=kvm on the template itself, apart from the
+      # user's primary group: the legacy VMMs would lose their files.
+      "microvm@".serviceConfig = {
+        Group = lib.mkForce "microvm";
+        SupplementaryGroups = [ "kvm" ];
+      };
+    }
   ] ++ lib.mapAttrsToList (name: vm: {
     # The tap, created for this VM's user.
     # Drop-ins on microvm.nix's templates ("asDropin"): a plain definition of
@@ -101,7 +108,8 @@ in {
     };
     };
 
-    # Hand what's already in the VM directory to its user, except the
+    # Hand the VM directory (its group; a VM just made by microvm -c has
+    # the shared one) and what's already in it to its user, except the
     # pointers root must keep (microvm-confine.nix).
     "microvm-sandbox-own@${name}" = {
       description = "Hand ${name}'s MicroVM files to its own user";
@@ -111,8 +119,12 @@ in {
       serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
       path = [ pkgs.coreutils pkgs.findutils ];
       script = ''
-        find ${stateDir}/${name} -mindepth 1 -maxdepth 1 \
+        d=${stateDir}/${name}
+        if [ -L "$d" ]; then echo "<2>$d is a symlink" >&2; exit 1; fi
+        chown root:${user name} "$d"; chmod 1770 "$d"
+        find "$d" -mindepth 1 -maxdepth 1 \
           ! -name current ! -name booted ! -name flake ! -name toplevel \
+          ! -name '*.untrusted' \
           -exec chown -h ${user name}:${user name} {} +
       '';
     };

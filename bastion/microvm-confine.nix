@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 # Nothing root runs for a MicroVM may be changed by the VMM. microvm.nix's
 # host module (microvm-nix/microvm.nix#628, still open) makes the state
 # directory and every VM's directory the microvm user's, and its root units
@@ -27,6 +27,11 @@ let
     "microvm-pci-devices@${n}.service"
     "microvm-virtiofsd@${n}.service"
   ]) (lib.attrNames vmLib.getAllVMs);
+  allowedFlake = "git+file:///etc/nixos";
+  verified = {
+    requires = [ "microvm-verify@%i.service" ];
+    after = [ "microvm-verify@%i.service" ];
+  };
   dirGroup = name: vm: if vm.vmmSandbox then "vm-${name}" else "microvm";
 in {
   systemd.tmpfiles.settings."10-microvm"."${stateDir}".d = lib.mkForce {
@@ -72,16 +77,61 @@ in {
         for f in ${lib.concatStringsSep " " storeLinks}; do
           p=$d$f
           [ -e "$p" ] || [ -L "$p" ] || continue
-          t=$(readlink "$p" || true)
-          if [ -L "$p" ] && [[ "$t" == /nix/store/* ]]; then
+          t=$(realpath -e "$p" 2>/dev/null || readlink "$p" || true)
+          if [ -L "$p" ] && [[ "$t" =~ ^/nix/store/[0-9a-z]{32}-[^/]+$ ]]; then
             chown -h root:root "$p"
           else
             mv -f "$p" "$p.untrusted"; chown -h root:root "$p.untrusted"
             echo "<3>$n/$f is not a link into /nix/store ($t), moved to $f.untrusted"
           fi
         done
-        if [ -e "$d/flake" ]; then chown -h root:root "$d/flake"; fi
+        # The flake microvm -u builds from: only this repository.
+        if [ -e "$d/flake" ] || [ -L "$d/flake" ]; then
+          if [ -f "$d/flake" ] && [ ! -L "$d/flake" ] \
+             && [ "$(cat "$d/flake")" = ${lib.escapeShellArg allowedFlake} ]; then
+            chown root:root "$d/flake"; chmod 0644 "$d/flake"
+          else
+            mv -f "$d/flake" "$d/flake.untrusted"; chown -h root:root "$d/flake.untrusted"
+            echo "<3>$n/flake is not ${allowedFlake}, moved to flake.untrusted"
+          fi
+        fi
       done
     '';
   };
+
+  # Checked before every start of a VM's VMM and root units, so they fail
+  # closed: the pointers root acts on must be root's and resolve to a valid
+  # store path holding a MicroVM runner. Not a lasting unit (no
+  # RemainAfterExit), so a switch that changes it restarts no VM.
+  systemd.services."microvm-verify@" = {
+    description = "Check MicroVM '%i' runner pointers";
+    serviceConfig.Type = "oneshot";
+    path = [ pkgs.coreutils config.nix.package ];
+    scriptArgs = "%i";
+    script = ''
+      d=${stateDir}/$1
+      fail() { echo "<2>$1: $2" >&2; exit 1; }
+      { [ -d "$d" ] && [ ! -L "$d" ]; } || fail "$1" "no VM directory"
+      [ "$(stat -c %u "$d")" = 0 ] || fail "$1" "VM directory is not root's"
+      for f in current booted; do
+        p=$d/$f
+        if [ "$f" = booted ] && [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
+        [ -L "$p" ] || fail "$1" "$f is not a symlink"
+        [ "$(stat -c %u "$p")" = 0 ] || fail "$1" "$f is not root's"
+        t=$(realpath -e "$p") || fail "$1" "$f dangles"
+        [[ "$t" =~ ^/nix/store/[0-9a-z]{32}-[^/]+$ ]] || fail "$1" "$f -> $t is not a store path"
+        nix-store --check-validity "$t" 2>/dev/null || fail "$1" "$f -> $t is not a valid store path"
+        [ -x "$t/bin/microvm-run" ] || fail "$1" "$f -> $t is not a MicroVM runner"
+      done
+    '';
+  };
+  systemd.services."microvm@" = verified;
+  systemd.services."microvm-tap-interfaces@" = verified;
+  systemd.services."microvm-macvtap-interfaces@" = verified;
+  systemd.services."microvm-pci-devices@" = verified;
+  systemd.services."microvm-virtiofsd@" = verified;
+
+  # Only root and admins may add to the store: a "valid store path" is then
+  # one they built, not one a VMM user placed.
+  nix.settings.allowed-users = [ "root" "@wheel" ];
 }
