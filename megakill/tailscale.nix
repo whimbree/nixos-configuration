@@ -7,9 +7,13 @@
     allowedUDPPorts = [ 41641 ];
     # allow Tailscale exit nodes to work
     checkReversePath = "loose";
-    # always allow traffic from your Tailscale network
-    trustedInterfaces = [ "tailscale0" ];
+    # From the tailnet only SSH (bastion's backup pulls; KDE Connect, 1714-1764,
+    # is open everywhere through programs.kdeconnect), not blanket trust.
+    interfaces.tailscale0.allowedTCPPorts = [ 22 ];
   };
+  # Tailnet input through the host firewall; one nftables ruleset.
+  homelab.tailscaleHostFirewall.enable = true;
+  homelab.nftables.enable = true;
 
   # disable SSH access through the firewall, only way in will be through tailscale
   services.openssh.openFirewall = false;
