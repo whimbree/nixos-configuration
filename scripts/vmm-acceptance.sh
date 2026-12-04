@@ -94,9 +94,11 @@ if [ "${1:-}" = --restart ]; then
   [ -z "$killed" ] && restart_ok=1 || restart_ok=""
   # And the guests must have shut down, not been cut off: Firecracker's
   # Ctrl-Alt-Del makes them reboot (reboot=k), which ends the VMM.
+  # The kernel's last line ("reboot: Restarting system") does not always
+  # reach the log before the VMM exits; systemd's reboot target does.
   clean=()
   for v in "$SANDBOXED" "$LEGACY"; do
-    journalctl -u "microvm@$v" --since "@$t0" -o cat 2>/dev/null | grep -q "reboot: Restarting system" \
+    journalctl -u "microvm@$v" --since "@$t0" -o cat 2>/dev/null | grep -qE "Reached target System Reboot|reboot: Restarting system" \
       && clean+=("$v:yes") || clean+=("$v:no")
   done
   for _ in $(seq 60); do
