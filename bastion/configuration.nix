@@ -156,15 +156,9 @@
     services.desktopManager.plasma6.enable = true;
   };
 
-  users.users.bree = {
-    extraGroups = [ "wheel" ];
-    # bastion-only keys: znapzend agents and the Windows workstation
-    openssh.authorizedKeys.keys = [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDoNORnRA7Nr/biUK4ZBQxhHJMgEa0mzcpC/2Gugaxdt root@megakill" # used by znapzend
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGYEjogdrnMzIe9njrAwIxubRLosDpRR2UclUmVXQpuY root@wheatley" # used by znapzend
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBNtzhIYzBkv5cdYO262Xhtfmp2y5/Es2X1rK1lV+CgY overkill-win"
-    ];
-  };
+  # No extra keys for bree here: replication logs in as its own restricted
+  # accounts (replication.nix), never as an admin.
+  users.users.bree.extraGroups = [ "wheel" ];
 
   environment.systemPackages = with pkgs; [
     firefox
