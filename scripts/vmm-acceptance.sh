@@ -189,7 +189,11 @@ expect_denied "vm-$SANDBOXED cannot read its own key outside its unit" "vm-$SAND
 # nothing else. This tests what it can see and its file permissions, not its
 # seccomp filters, capabilities or device policy (those: 5c). Only
 # /nix/store exists in there: tools by their store paths.
-HEAD=$(realpath -- "$(command -v head)"); LS=$(realpath -- "$(command -v ls)"); CAT=$(realpath -- "$(command -v cat)")
+# The store path of each tool's own link, not fully resolved: coreutils
+# is one multi-call binary that needs the name it is called by.
+storetool() { printf '%s/%s' "$(dirname -- "$(realpath -- "$(command -v "$1")")")" "$1"; }
+HEAD=$(storetool head); LS=$(storetool ls); CAT=$(storetool cat)
+for x in "$HEAD" "$LS" "$CAT"; do [[ "$x" == /nix/store/* ]] && [ -x "$x" ] || die "no store path for $x"; done
 inside() {
   nsenter --target "$pid" --mount --pid --root --wdns=/ \
     --setuid "$(id -u "vm-$SANDBOXED")" --setgid "$(id -g "vm-$SANDBOXED")" -- "$@"
