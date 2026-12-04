@@ -15,6 +15,7 @@
   };
   # ...which only holds with tailscale's own accept-all chain unhooked.
   homelab.tailscaleHostFirewall.enable = true;
+  homelab.nftables.enable = true; # firewall-nft.nix instead of the iptables rules
 
   # disable SSH access through the firewall, only way in will be through tailscale
   services.openssh.openFirewall = false;
