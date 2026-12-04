@@ -63,14 +63,21 @@ in {
 
   systemd.services = lib.mkMerge (lib.mapAttrsToList (name: vm: {
     # The tap, created for this VM's user.
-    "microvm-tap-interfaces@${name}".serviceConfig = {
-      ExecStart = lib.mkForce (pkgs.writeShellScript "tap-up-${name}" ''
+    # Drop-ins on microvm.nix's templates ("asDropin"): a plain definition of
+    # an instance replaces its template outright (2026-12-03: microvm@blog had
+    # no ExecStart). In a drop-in, Exec lines add to the template's, so the
+    # first, empty one resets them.
+    "microvm-tap-interfaces@${name}" = {
+     overrideStrategy = "asDropin";
+     serviceConfig = {
+      ExecStart = lib.mkForce [ "" (pkgs.writeShellScript "tap-up-${name}" ''
         set -euo pipefail
         if [ -e /sys/class/net/${tap vm} ]; then ${ip} link delete ${tap vm}; fi
         ${ip} tuntap add name ${tap vm} mode tap user ${user name} vnet_hdr
         ${ip} link set ${tap vm} up
-      '');
-      ExecStop = lib.mkForce "-${ip} link delete ${tap vm}";
+      '') ];
+      ExecStop = lib.mkForce [ "" "-${ip} link delete ${tap vm}" ];
+    };
     };
 
     # Hand what's already in the VM directory to its user, except the
@@ -90,6 +97,7 @@ in {
     };
 
     "microvm@${name}" = {
+      overrideStrategy = "asDropin";
       serviceConfig = {
         User = lib.mkForce (user name);
         Group = lib.mkForce (user name);
