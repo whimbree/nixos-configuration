@@ -7,8 +7,14 @@
     allowedUDPPorts = [ 41641 ];
     # allow Tailscale exit nodes to work
     checkReversePath = "loose";
-    # always allow traffic from your Tailscale network
-    trustedInterfaces = [ "tailscale0" ];
+    # From the tailnet only what bastion serves there, not blanket trust: if
+    # the headscale ACLs were ever rewritten, other ports stay closed. NFS and
+    # SMB: nas.nix. DNAT-forwarded ports (the sites, forward-*) don't reach
+    # INPUT.
+    interfaces.tailscale0.allowedTCPPorts = [
+      22 # SSH
+      1080 # SOCKS to airvpn-sweden (forward-airvpn-sweden-socks)
+    ];
   };
 
   # disable SSH access through the firewall, only way in will be through tailscale

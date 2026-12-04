@@ -23,7 +23,9 @@ in {
   networking.firewall = {
     allowedUDPPorts = [ config.services.tailscale.port ];
     checkReversePath = "loose";
-    trustedInterfaces = [ "tailscale0" ];
+    # From the tailnet only SSH, not blanket trust: if the headscale ACLs were
+    # ever rewritten, other ports stay closed.
+    interfaces.tailscale0.allowedTCPPorts = [ 22 ];
   };
 
   # SSH only over the tailnet; the provider's console is the way in if
