@@ -10,6 +10,7 @@
   ./initrd-ssh-lockdown.nix
   ./tailscale-performance.nix
   ./tailscale-host-firewall.nix
+  ./nftables.nix
   ./protect-essentials.nix
   ./dns-guard.nix
 ]
