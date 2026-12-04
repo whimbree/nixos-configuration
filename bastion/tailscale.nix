@@ -11,10 +11,7 @@
     # the headscale ACLs were ever rewritten, other ports stay closed. NFS and
     # SMB: nas.nix. DNAT-forwarded ports (the sites, forward-*) don't reach
     # INPUT.
-    interfaces.tailscale0.allowedTCPPorts = [
-      22 # SSH
-      1080 # SOCKS to airvpn-sweden (forward-airvpn-sweden-socks)
-    ];
+    interfaces.tailscale0.allowedTCPPorts = [ 22 ]; # SOCKS (1080): services.nix
   };
   # ...which only holds with tailscale's own accept-all chain unhooked.
   homelab.tailscaleHostFirewall.enable = true;
