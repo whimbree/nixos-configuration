@@ -99,6 +99,12 @@ in {
     "microvm@${name}" = {
       overrideStrategy = "asDropin";
       serviceConfig = {
+        # No machined registration (microvm.nix runs it as a root post-start
+        # and post-stop step): our runners have no register script, so it did
+        # nothing, and in this sandbox the step itself fails (226/NAMESPACE on
+        # the cgroup's io.pressure, 2026-12-03), failing the start.
+        ExecStartPost = [ "" ];
+        ExecStopPost = [ "" ];
         User = lib.mkForce (user name);
         Group = lib.mkForce (user name);
         SupplementaryGroups = [ "kvm" ];
@@ -122,10 +128,7 @@ in {
         ProtectKernelTunables = true;
         ProtectKernelModules = true;
         ProtectKernelLogs = true;
-        # No ProtectControlGroups: its cgroup remount also hits the root (+)
-        # ExecStartPost (machine registration), which then fails at
-        # NAMESPACE on io.pressure (2026-12-03). As vm-<name> the VMM cannot
-        # write the cgroup tree anyway.
+        ProtectControlGroups = true;
         ProtectProc = "invisible";
 
         NoNewPrivileges = true;
