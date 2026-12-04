@@ -11,7 +11,8 @@
 #
 # So: the state directory is root's; each VM's directory is root's, group
 # microvm (or its own VMM user's, microvm-sandbox.nix), sticky (1770): the
-# VMM still creates its sockets and images there, but can't replace or remove what root owns (current, booted, flake, toplevel).
+# VMM still creates its sockets and images there, but can't replace or
+# remove what root owns (current, booted, flake, toplevel).
 # booted is written by root too. Phase 1 of the VMM confinement; one identity
 # per VM and systemd sandboxing are next.
 let
