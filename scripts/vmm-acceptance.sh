@@ -20,7 +20,7 @@
 set -uo pipefail
 
 SANDBOXED=${SANDBOXED:-blog}    # a VM with vmmSandbox = true (SANDBOXED=<vm> to test another)
-LEGACY=${LEGACY:-webrtc}        # a VM still on the shared microvm user
+LEGACY=${LEGACY:-observability} # a VM still on the shared microvm user (cloud-hypervisor)
 STATE=/var/lib/microvms
 KEYS=/persist/etc/sops/vm-keys
 STORE_RE='^/nix/store/[0-9a-z]{32}-[^/]+$'
@@ -102,7 +102,7 @@ if [ "${1:-}" = --restart ]; then
     r=no
     for _ in $(seq 15); do
       if journalctl -u "microvm@$v" --since "@$t0" -o cat 2>/dev/null \
-           | grep -qE "Reached target System Reboot|reboot: Restarting system"; then r=yes; break; fi
+           | grep -qE "Reached target System (Reboot|Power-Off)|reboot: (Restarting system|Power down)"; then r=yes; break; fi
       sleep 1
     done
     clean+=("$v:$r")
