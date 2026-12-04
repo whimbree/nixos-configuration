@@ -7,9 +7,6 @@
 # - An untagged node gets nothing (fail-closed): a new or renamed device stays
 #   cut off until it is declared here. In Headscale (0.28+) a tagged node is
 #   owned by its tags, not by a user.
-# - TRANSITION (stage 1): untagged nodes of bree's still get the admin rule,
-#   so nothing is locked out while the tags are first applied. Stage 2 removes
-#   "bree@" from it once every node carries its tags.
 # - liz: exit nodes, and bastion's web ports (the public sites resolve to
 #   bastion's tailnet address over MagicDNS; they are public anyway).
 # - Servers and service VMs reach only what they need; the service VMs
@@ -33,8 +30,8 @@ let
   policy = {
     tagOwners = lib.genAttrs allTags (_: [ "bree@" ]);
     acls = [
-      # Admins: everything, exit nodes included. "bree@": stage 1 only.
-      { action = "accept"; src = [ "tag:admin" "bree@" ]; dst = [ "*:*" "autogroup:internet:*" ]; }
+      # Admins: everything, exit nodes included.
+      { action = "accept"; src = [ "tag:admin" ]; dst = [ "*:*" "autogroup:internet:*" ]; }
       # liz: exit nodes; bastion's web ports.
       { action = "accept"; src = [ "liz@" ]; dst = [ "autogroup:internet:*" "tag:bastion:80,443" ]; }
       # bastion: deploys to the relays; backup pulls from the relays and
@@ -71,8 +68,7 @@ in {
       set -euo pipefail
       nodes=$(${hs} nodes list -o json)
       # Declared nodes of bree's (or already tagged ones): set their tags.
-      # Undeclared untagged ones are only reported: they get nothing anyway
-      # (in stage 1 they still count as admins).
+      # Undeclared untagged ones are only reported: they get nothing anyway.
       ${jq} -r --slurpfile want ${wanted} '
         .[] | select(.user.name == "bree" or ((.tags // []) | length) > 0)
         | (.given_name) as $n
