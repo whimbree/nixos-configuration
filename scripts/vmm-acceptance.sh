@@ -115,7 +115,13 @@ check_ids() { # pid, vm, user, primary group: real, effective, saved and
   u=$(id -u "$3"); g=$(getent group "$4" | cut -d: -f3)
   [ "$(field "$1" Uid)" = "$u $u $u $u" ] && pass "$2: all UIDs $3" || fail "$2: UIDs $(field "$1" Uid), not $3"
   [ "$(field "$1" Gid)" = "$g $g $g $g" ] && pass "$2: all GIDs $4" || fail "$2: GIDs $(field "$1" Gid), not $4"
-  [ "$(field "$1" Groups | xargs)" = "$kvm" ] && pass "$2: supplementary groups kvm only" || fail "$2: supplementary groups $(field "$1" Groups)"
+  # kvm required; the primary group may be listed again; nothing else.
+  local x extra="" have=""
+  for x in $(field "$1" Groups); do
+    if [ "$x" = "$kvm" ]; then have=1; elif [ "$x" != "$g" ]; then extra+="$x "; fi
+  done
+  [ -n "$have" ] && [ -z "$extra" ] && pass "$2: supplementary groups kvm (and its own) only" \
+    || fail "$2: supplementary groups $(field "$1" Groups)"
   local c; for c in CapInh CapPrm CapEff CapAmb; do
     [ "$(field "$1" "$c")" = 0000000000000000 ] || { fail "$2: $c $(field "$1" "$c")"; return; }
   done
@@ -166,13 +172,13 @@ done
 [ "$n" -gt 0 ] || error "found no other guests' images to test"
 # Outside its unit, not even its own key: the key directory is root:microvm.
 expect_denied "vm-$SANDBOXED cannot read its own key outside its unit" "vm-$SANDBOXED" "" head -c1 -- "$KEYS/$SANDBOXED.img"
-# Inside its unit's mount namespace and root, as its user: its own key,
+# Inside its unit's mount and PID namespaces (PrivatePIDs: its /proc) and root, as its user: its own key,
 # nothing else. This tests what it can see and its file permissions, not its
 # seccomp filters, capabilities or device policy (those: 5c). Only
 # /nix/store exists in there: tools by their store paths.
 HEAD=$(realpath -- "$(command -v head)"); LS=$(realpath -- "$(command -v ls)"); CAT=$(realpath -- "$(command -v cat)")
 inside() {
-  nsenter --target "$pid" --mount --root --wdns=/ \
+  nsenter --target "$pid" --mount --pid --root --wdns=/ \
     --setuid "$(id -u "vm-$SANDBOXED")" --setgid "$(id -g "vm-$SANDBOXED")" -- "$@"
 }
 ig=$(inside "$CAT" /proc/self/status 2>&1 | awk '$1 == "Uid:" {u=$2} $1 == "Groups:" {$1=""; g=$0} END {print u "|" g}')
