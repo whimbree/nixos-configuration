@@ -122,7 +122,10 @@ in {
         ProtectKernelTunables = true;
         ProtectKernelModules = true;
         ProtectKernelLogs = true;
-        ProtectControlGroups = true;
+        # No ProtectControlGroups: its cgroup remount also hits the root (+)
+        # ExecStartPost (machine registration), which then fails at
+        # NAMESPACE on io.pressure (2026-12-03). As vm-<name> the VMM cannot
+        # write the cgroup tree anyway.
         ProtectProc = "invisible";
 
         NoNewPrivileges = true;
