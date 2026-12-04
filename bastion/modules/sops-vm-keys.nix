@@ -59,12 +59,17 @@ in {
   systemd.services = lib.mapAttrs' (vmName: _vm:
     lib.nameValuePair "derive-vm-key-${vmName}" {
       description = "Derive + build sops age key image for MicroVM ${vmName}";
+      # Runs at each start of its VM (which requires it, so a failure keeps
+      # the VM down), then is inactive again: a lasting unit that a switch
+      # restarts would take its VM down with it (Requires; 2026-12-03 a
+      # change here stopped every sops VM). restartIfChanged: also not for
+      # instances still lasting from before.
       before = [ "microvm@${vmName}.service" ];
       requiredBy = [ "microvm@${vmName}.service" ];
+      restartIfChanged = false;
       unitConfig.RequiresMountsFor = "/persist";
       serviceConfig = {
         Type = "oneshot";
-        RemainAfterExit = true;
       };
       path = [ deriveAgeKey decryptSeed pkgs.e2fsprogs pkgs.coreutils ];
       script = ''

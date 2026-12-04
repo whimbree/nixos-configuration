@@ -158,7 +158,9 @@ in {
         DeviceAllow = [ "/dev/kvm rw" "/dev/net/tun rw" ];
         PrivateTmp = true;
         PrivateIPC = true;
-        PrivatePIDs = true;
+        # No PrivatePIDs: Firecracker would be PID 1 of its namespace, where
+        # the kernel drops SIGTERM: every stop waited out TimeoutStopSec and
+        # ended in SIGKILL (2026-12-03). ProtectProc hides other processes.
         ProtectHostname = true;
         ProtectClock = true;
         ProtectKernelTunables = true;
