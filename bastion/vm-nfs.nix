@@ -32,4 +32,14 @@ in {
   '') exports + lib.concatMapStrings (e: ''
     ${e.path} ${lib.concatMapStringsSep " " (vm: "${ip vm}/32(ro,insecure,no_subtree_check,root_squash,fsid=${toString e.fsid})") e.vms}
   '') readOnly);
+
+  # NFS client VMs stop before the NFS server (After= reverses on shutdown):
+  # 2026-12-04 the host shutdown stopped both at once, the guests' NFS mounts
+  # vanished, their services hung on them, and the VMs were killed after
+  # 150 s. Drop-ins on the template, not instance units that would replace it.
+  systemd.services = lib.mapAttrs' (name: _: lib.nameValuePair "microvm@${name}" {
+    overrideStrategy = "asDropin";
+    after = [ "nfs-server.service" ];
+    wants = [ "nfs-server.service" ];
+  }) (lib.filterAttrs (_: vm: vm.nfsClient) vmLib.getAllVMs);
 }
