@@ -86,8 +86,10 @@
     allowedUDPPorts = [ 41641 ];
     # allow Tailscale exit nodes to work
     checkReversePath = "loose";
-    # always allow traffic from your Tailscale network
-    trustedInterfaces = [ "tailscale0" ];
+    # From the tailnet only SSH (SOCKS: services.nix; 80/443 are public), not
+    # blanket trust: if the headscale ACLs were ever rewritten, other ports
+    # stay closed.
+    interfaces.tailscale0.allowedTCPPorts = [ 22 ];
   };
 
   # disable SSH access through the firewall, only way in will be through tailscale
