@@ -49,10 +49,13 @@ in {
     }) vmLib.getAllVMs;
 
   # microvm.nix runs this as the microvm user, which leaves booted (whose
-  # bin/tap-down root runs) the VMM's.
-  systemd.services."microvm-set-booted@".serviceConfig = {
-    User = lib.mkForce "root";
-    Group = lib.mkForce "root";
+  # bin/tap-down root runs) the VMM's. It copies current to booted: only
+  # after current is checked.
+  systemd.services."microvm-set-booted@" = verified // {
+    serviceConfig = {
+      User = lib.mkForce "root";
+      Group = lib.mkForce "root";
+    };
   };
 
   # Existing pointers from before: hand them to root (without following them),
@@ -105,6 +108,8 @@ in {
   # RemainAfterExit), so a switch that changes it restarts no VM.
   systemd.services."microvm-verify@" = {
     description = "Check MicroVM '%i' runner pointers";
+    requires = [ "microvm-confine-pointers.service" ];
+    after = [ "microvm-confine-pointers.service" ];
     serviceConfig.Type = "oneshot";
     path = [ pkgs.coreutils config.nix.package ];
     scriptArgs = "%i";
@@ -119,7 +124,12 @@ in {
         [ -L "$p" ] || fail "$1" "$f is not a symlink"
         [ "$(stat -c %u "$p")" = 0 ] || fail "$1" "$f is not root's"
         t=$(realpath -e "$p") || fail "$1" "$f dangles"
-        [[ "$t" =~ ^/nix/store/[0-9a-z]{32}-[^/]+$ ]] || fail "$1" "$f -> $t is not a store path"
+        # Straight to the store (microvm -c/-u: nix build -o current;
+        # set-booted copies its target), no path in between.
+        [ "$(readlink "$p")" = "$t" ] || fail "$1" "$f -> $(readlink "$p") is not a direct store link"
+        # This VM's runner, by its derivation name.
+        [[ "$t" =~ ^/nix/store/[0-9a-z]{32}-microvm-(firecracker|cloud-hypervisor|qemu)-"$1"$ ]] \
+          || fail "$1" "$f -> $t is not $1's MicroVM runner"
         nix-store --check-validity "$t" 2>/dev/null || fail "$1" "$f -> $t is not a valid store path"
         [ -x "$t/bin/microvm-run" ] || fail "$1" "$f -> $t is not a MicroVM runner"
       done

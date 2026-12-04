@@ -52,6 +52,9 @@ in {
     inherit home;
   };
   users.groups.wheatley-deploy = { };
+  # deploy-rs builds through the nix-daemon, which bastion opens only to
+  # root, wheel and this account (microvm-confine.nix); not a trusted user.
+  nix.settings.allowed-users = [ "wheatley-deploy" ];
   # Z: the key may have been made by root before this account existed.
   systemd.tmpfiles.rules = [
     "d ${home} 0700 wheatley-deploy wheatley-deploy -"
