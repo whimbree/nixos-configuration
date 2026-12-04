@@ -162,7 +162,9 @@ in
       # Tailnet devices reach the sites directly: headscale's extra_records
       # (wheatley) point the served names at bastion's tailnet address, and
       # this hands 80/443 arriving there to the gateway's plain listeners.
-      ${ipt} -t nat -A PREROUTING -i tailscale0 -p tcp -m multiport --dports 80,443 -j DNAT --to-destination ${gateway.ip}
+      # Only to that address: without -d, every tailnet connection to 80/443
+      # (bastion as exit node: any website) went to the gateway instead.
+      ${ipt} -t nat -A PREROUTING -i tailscale0 -d ${tunnel.home.tailnetIp} -p tcp -m multiport --dports 80,443 -j DNAT --to-destination ${gateway.ip}
       ${ipt} -I FORWARD -i tailscale0 -d ${gateway.ip} -o ${gateway.interface} -p tcp -m multiport --dports 80,443 -j ACCEPT
     '';
     # Remote unlock without a port at the house: the initrd dials the relay on

@@ -47,7 +47,8 @@ in {
       description = "Hook tailscale's forwarding and NAT chains in (nodivert)";
       after = [ "tailscaled.service" "tailscaled-set.service" "firewall.service" ];
       wantedBy = [ "tailscaled.service" "tailscaled-set.service" ];
-      partOf = [ "tailscaled.service" ];
+      # Restarted with either: a mode change (tailscale set) removes the jumps.
+      partOf = [ "tailscaled.service" "tailscaled-set.service" ];
       path = [ config.networking.firewall.package pkgs.gnugrep ];
       serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
       script = ''
