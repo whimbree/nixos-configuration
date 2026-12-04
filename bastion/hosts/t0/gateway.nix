@@ -1183,9 +1183,9 @@ in {
   # SSH, HTTP, HTTPS
   networking.firewall = {
     allowedTCPPorts = [ 22 80 443 ];
-    # PROXY protocol listener: the edge relay only.
-    extraCommands = lib.mkIf edge.enable ''
-      ${lib.concatMapStringsSep "\n" (ip: "iptables -A nixos-fw -p tcp -s ${ip} --dport ${toString edge.gateway.proxyPort} -j nixos-fw-accept") relayIps}
+    # PROXY protocol listener: the edge relays only.
+    extraInputRules = lib.mkIf edge.enable ''
+      ip saddr { ${lib.concatStringsSep ", " relayIps} } tcp dport ${toString edge.gateway.proxyPort} accept comment "PROXY protocol: the edge relays"
     '';
   };
 }
