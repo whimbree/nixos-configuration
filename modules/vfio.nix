@@ -6,6 +6,11 @@ let
 in {
   options.virtualisation.vfio = {
     enable = mkEnableOption "VFIO Configuration";
+    group = mkOption {
+      type = types.str;
+      default = "kvm";
+      description = "Group that may open the VFIO group devices (the hypervisor's).";
+    };
     IOMMUType = mkOption {
       type = types.enum [ "intel" "amd" ];
       example = "intel";
@@ -46,7 +51,7 @@ in {
 
   config = lib.mkIf cfg.enable {
     services.udev.extraRules = ''
-      SUBSYSTEM=="vfio", OWNER="root", GROUP="kvm"
+      SUBSYSTEM=="vfio", OWNER="root", GROUP="${cfg.group}", MODE="0660"
     '';
 
     boot.kernelParams = (if cfg.IOMMUType == "intel" then [

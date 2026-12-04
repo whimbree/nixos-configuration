@@ -4,8 +4,8 @@
 # VMM can change). For every VM with vmmSandbox = true in the registry:
 #
 # - its own user and group, vm-<name>, with a fixed ID (3000 + 100 * tier +
-#   index), in kvm for /dev/kvm. Until then every VMM ran as "microvm" and
-#   could open every VM's disks and sops key image.
+#   index), in kvm for /dev/kvm (nothing else). Until then every VMM ran as
+#   "microvm" and could open every VM's disks and sops key image.
 # - its files are that user's alone: the VM directory's contents, its disk
 #   images (0600), its sops key image (root:vm-<name> 0440,
 #   modules/sops-vm-keys.nix).
@@ -40,14 +40,30 @@ let
 
   ip = "${pkgs.iproute2}/bin/ip";
 in {
-  users.users = lib.mapAttrs' (name: vm: lib.nameValuePair (user name) {
-    isSystemUser = true;
-    uid = id vm;
-    group = user name;
-    extraGroups = [ "kvm" ];
-    description = "Firecracker VMM of ${name} (bastion/microvm-sandbox.nix)";
-  }) sandboxed;
-  users.groups = lib.mapAttrs' (name: vm:
+  # /dev/kvm for the VMMs alone. systemd's default is 0666 (any local process
+  # could reach KVM's kernel interface); here only kvm may open it, and kvm
+  # grants nothing else: the VMs' shared files (directories, key images, the
+  # ClickHouse zvol, the GPU's VFIO group) are group microvm. Members of kvm:
+  # the shared microvm user and each vm-<name>.
+  services.udev.extraRules = ''
+    KERNEL=="kvm", GROUP="kvm", MODE="0660"
+  '';
+
+  users.users = lib.mkMerge [
+    {
+      # microvm.nix makes kvm its primary group.
+      microvm.group = lib.mkForce "microvm";
+      microvm.extraGroups = [ "kvm" ];
+    }
+    (lib.mapAttrs' (name: vm: lib.nameValuePair (user name) {
+      isSystemUser = true;
+      uid = id vm;
+      group = user name;
+      extraGroups = [ "kvm" ];
+      description = "Firecracker VMM of ${name} (bastion/microvm-sandbox.nix)";
+    }) sandboxed)
+  ];
+  users.groups = { microvm = { }; } // lib.mapAttrs' (name: vm:
     lib.nameValuePair (user name) { gid = id vm; }) sandboxed;
 
   # Disk image owners, set by tmpfiles at boot and switch, for every VM: its
@@ -58,7 +74,7 @@ in {
     lib.genAttrs ([ "/microvms/${name}/*.img" ] ++ images name)
       (_: { z = if vm.vmmSandbox
         then { user = user name; group = user name; mode = "0600"; }
-        else { user = "microvm"; group = "kvm"; mode = "0600"; }; })
+        else { user = "microvm"; group = "microvm"; mode = "0600"; }; })
   ) vmLib.getAllVMs);
 
   systemd.services = lib.mkMerge (lib.mapAttrsToList (name: vm: {

@@ -36,7 +36,6 @@
   # virt-manager
   programs.dconf.enable = true;
   environment.systemPackages = with pkgs; [
-    virt-manager
     docker-compose
     util-linux
   ];
@@ -47,6 +46,4 @@
   # enable KVM, enable the capacity to launch vm with a virtual socket (network)
   boot.kernelModules = [ "kvm-amd" "vhost_vsock" ];
 
-  # add groups
-  users.users.bree.extraGroups = [ "kvm" "docker" "qemu-libvirtd" "libvirtd" ];
 }

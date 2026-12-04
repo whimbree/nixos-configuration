@@ -17,8 +17,8 @@ let
   vmLib = import ../lib/vm-lib.nix { inherit lib; };
   sopsVMs = lib.filterAttrs (_n: v: v.sops or false) vmLib.getAllVMs;
   # Readable only by its own VMM where that runs as its own user
-  # (bastion/microvm-sandbox.nix); otherwise by the shared kvm group.
-  keyGroup = vmName: if vmLib.getAllVMs.${vmName}.vmmSandbox then "vm-${vmName}" else "kvm";
+  # (bastion/microvm-sandbox.nix); otherwise by the shared microvm group.
+  keyGroup = vmName: if vmLib.getAllVMs.${vmName}.vmmSandbox then "vm-${vmName}" else "microvm";
 
   seedFile = ../../secrets/microvm-key-seed.yaml;
   sshHostKey = "/etc/ssh/ssh_host_ed25519_key";
@@ -71,7 +71,7 @@ in {
         set -euo pipefail
         img=/persist/etc/sops/vm-keys/${vmName}.img
         dir=$(dirname "$img")
-        install -d -m 0750 -o root -g kvm "$dir"
+        install -d -m 0750 -o root -g microvm "$dir"
 
         # Decrypt the seed in memory and derive this VM's key. The plaintext seed
         # never touches disk.
