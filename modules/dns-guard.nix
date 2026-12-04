@@ -18,6 +18,13 @@ let
   allowRules = t: addrs: chain:
     lib.concatMapStrings (a: "${t} -w -A ${chain} -d ${a} -j RETURN\n") addrs;
   final = if cfg.mode == "enforce" then "-j REJECT" else "-j RETURN";
+  nft = config.networking.nftables.enable;
+  # nftables: a set per address family, left out when it would be empty.
+  set = name: type: addrs: lib.optionalString (addrs != [ ]) ''
+    set ${name} { type ${type}; flags interval; elements = { ${lib.concatStringsSep ", " addrs} } }
+  '';
+  allowSet = family: name: addrs: dport:
+    lib.optionalString (addrs != [ ]) "meta l4proto { tcp, udp } th dport ${dport} ${family} daddr @${name} return\n";
 in {
   options.homelab.dnsGuard = {
     mode = lib.mkOption {
@@ -38,7 +45,7 @@ in {
     };
   };
 
-  config = lib.mkIf (cfg.mode != "off" && config.networking.firewall.enable) {
+  config = lib.mkIf (cfg.mode != "off" && config.networking.firewall.enable) (lib.mkMerge [{
     # lego's DNS-01 check for certificates: its authoritative check asks the
     # zone's nameservers in plain DNS; the recursive one, through resolved, is
     # encrypted and still waits for the record to be visible.
@@ -47,11 +54,32 @@ in {
       dnsResolver = "127.0.0.53:53";
     };
 
-    assertions = [{
-      assertion = !config.networking.nftables.enable;
-      message = "modules/dns-guard.nix writes iptables rules; this host uses nftables.";
-    }];
-
+  } (lib.mkIf nft {
+    # Its own table: what it lets through still meets the host firewall.
+    networking.nftables.tables.dns-guard = {
+      family = "inet";
+      content = ''
+        ${set "plain4" "ipv4_addr" (v4 cfg.allowPlain)}
+        ${set "plain6" "ipv6_addr" (v6 cfg.allowPlain)}
+        ${set "tls4" "ipv4_addr" (v4 cfg.allowTls)}
+        ${set "tls6" "ipv6_addr" (v6 cfg.allowTls)}
+        chain refuse {
+          limit rate 6/minute log prefix "dns-guard: "
+          ${if cfg.mode == "enforce" then "reject" else "return"}
+        }
+        chain check {
+          ${allowSet "ip" "plain4" (v4 cfg.allowPlain) "53"}
+          ${allowSet "ip6" "plain6" (v6 cfg.allowPlain) "53"}
+          meta l4proto { tcp, udp } th dport 53 jump refuse
+          ${allowSet "ip" "tls4" (v4 cfg.allowTls) "853"}
+          ${allowSet "ip6" "tls6" (v6 cfg.allowTls) "853"}
+          meta l4proto { tcp, udp } th dport 853 jump refuse
+        }
+        chain output { type filter hook output priority filter; policy accept; jump check; }
+        chain forward { type filter hook forward priority filter; policy accept; jump check; }
+      '';
+    };
+  }) (lib.mkIf (!nft) {
     networking.firewall.extraCommands = ''
       for t in iptables ip6tables; do
         for chain in OUTPUT FORWARD; do
@@ -94,5 +122,5 @@ in {
         done
       done
     '';
-  };
+  })]);
 }

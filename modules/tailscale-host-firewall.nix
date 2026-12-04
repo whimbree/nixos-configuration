@@ -14,6 +14,7 @@ let
   # Without IPv6 NixOS manages no IPv6 firewall (no ip6 nixos-fw chain), and
   # the tailnet carries no IPv6 here: IPv4 rules only.
   ipv6 = config.networking.enableIPv6;
+  nft = config.networking.nftables.enable;
   tables = if ipv6 then "iptables ip6tables" else "iptables";
 
   # Jumps to tailscale's forwarding and NAT chains, idempotent. Run by the
@@ -34,15 +35,42 @@ in {
   options.homelab.tailscaleHostFirewall.enable =
     lib.mkEnableOption "host firewall rules for tailnet input (tailscale netfilter nodivert)";
 
-  config = lib.mkIf cfg.enable {
-    services.tailscale.extraSetFlags = [ "--netfilter-mode=nodivert" ];
+  config = lib.mkIf cfg.enable (lib.mkMerge [{
     # tailscaled-set only ran at boot: a changed flag waited for a reboot. As a
     # lasting unit it is restarted when the flags change.
     systemd.services.tailscaled-set = {
       serviceConfig.RemainAfterExit = true;
       restartTriggers = [ (builtins.toJSON config.services.tailscale.extraSetFlags) ];
     };
-
+  } (lib.mkIf nft {
+    # nftables: tailscale writes no rules at all ("off": its own table could
+    # not be jumped to from ours anyway); the few it needs are here. Input
+    # from the tailnet goes through the host firewall like any other.
+    services.tailscale.extraSetFlags = [ "--netfilter-mode=off" ];
+    networking.nftables.tables.tailscale = {
+      family = "inet";
+      content = ''
+        chain input {
+          type filter hook input priority filter - 1; policy accept;
+          # Tailnet addresses only from tailscale0.
+          ip saddr ${v4} iifname != "tailscale0" drop
+          ${lib.optionalString ipv6 "ip6 saddr ${v6} iifname != \"tailscale0\" drop"}
+        }
+        chain forward {
+          type filter hook forward priority filter - 1; policy accept;
+          ip saddr ${v4} iifname != "tailscale0" drop
+          ${lib.optionalString ipv6 "ip6 saddr ${v6} iifname != \"tailscale0\" drop"}
+        }
+        chain postrouting {
+          # Exit node, subnet routes: tailnet traffic leaves with this
+          # host's address.
+          type nat hook postrouting priority srcnat; policy accept;
+          iifname "tailscale0" oifname != "tailscale0" masquerade
+        }
+      '';
+    };
+  }) (lib.mkIf (!nft) {
+    services.tailscale.extraSetFlags = [ "--netfilter-mode=nodivert" ];
     systemd.services.tailscale-netfilter-hooks = {
       description = "Hook tailscale's forwarding and NAT chains in (nodivert)";
       after = [ "tailscaled.service" "tailscaled-set.service" "firewall.service" ];
@@ -73,5 +101,5 @@ in {
         $t -w -t nat -D POSTROUTING -j ts-postrouting 2>/dev/null || true
       done
     '';
-  };
+  })]);
 }

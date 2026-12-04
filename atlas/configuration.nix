@@ -26,6 +26,9 @@
   networking.useDHCP = lib.mkDefault true;
   networking.firewall.enable = true;
   networking.enableIPv6 = false;
+  # One declarative, atomically loaded ruleset (modules: dns-guard, edge-relay,
+  # tailscale-host-firewall); flushRuleset (default): nothing else survives.
+  networking.nftables.enable = true;
 
   # Alerts from this box go to its own ntfy: the point of it is to keep
   # working while wheatley's is down.
