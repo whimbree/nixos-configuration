@@ -1,56 +1,42 @@
 { config, lib, pkgs, ... }:
-# The tailnet's ACL policy: default deny, by tags, no IPs.
-#
-# - Every role is a tag, set by headscale-tags below from the list here, by
-#   node name, at every Headscale start and every 5 minutes. Admins too
-#   (tag:admin: megakill, the phone): all of the tailnet and the exit nodes.
-# - An untagged node of bree's (a new or undeclared device) gets guest access
-#   only, like liz: admin access needs its declaration here. In Headscale
-#   (0.28+) a tagged node is owned by its tags, not by a user, so "bree@"
-#   never matches a declared device.
-# - Guests (group:guests, and bree's undeclared devices): exit nodes, and
-#   bastion's web ports (the public sites resolve to bastion's tailnet
-#   address over MagicDNS; they are public anyway).
-# - Servers and service VMs reach only what they need; the service VMs
-#   (AirVPN exit nodes, observability) reach nothing.
+# Tailnet ACLs: default deny. Roles are tags, assigned by node name below
+# (headscale-tags). Untagged devices of bree's get guest access.
 let
-  # Node name (headscale's given name) -> tags.
+  admin = "tag:admin";
+  bastion = "tag:bastion";
+  relay = "tag:relay";
+  vpnExit = "tag:vpn-exit";
+  observability = "tag:observability";
+  internet = "autogroup:internet:*";
+
   nodeTags = {
-    megakill = [ "tag:admin" ];
-    bree-pixel-9-pro = [ "tag:admin" ];
-    bastion = [ "tag:bastion" ];
-    wheatley = [ "tag:relay" ];
-    atlas = [ "tag:relay" ];
-    airvpn-sweden = [ "tag:vpn-exit" ];
-    airvpn-usa = [ "tag:vpn-exit" ];
-    observability = [ "tag:observability" ];
+    megakill = [ admin ];
+    bree-pixel-9-pro = [ admin ];
+    bastion = [ bastion ];
+    wheatley = [ relay ];
+    atlas = [ relay ];
+    airvpn-sweden = [ vpnExit ];
+    airvpn-usa = [ vpnExit ];
+    observability = [ observability ];
   };
 
-  allTags = lib.unique (lib.concatLists (lib.attrValues nodeTags));
-  otlp = "4317";
+  allow = src: dst: { action = "accept"; inherit src dst; };
+  ping = src: dst: map (proto: allow src dst // { inherit proto; }) [ "icmp" "ipv6-icmp" ];
+  on = tag: port: "${tag}:${toString port}";
 
   policy = {
-    tagOwners = lib.genAttrs allTags (_: [ "bree@" ]);
-    # People who get guest access (exit nodes, the sites): one entry each.
+    tagOwners = lib.genAttrs [ admin bastion relay vpnExit observability ] (_: [ "bree@" ]);
     groups."group:guests" = [ "liz@" ];
     acls = [
-      # Admins: everything, exit nodes included.
-      { action = "accept"; src = [ "tag:admin" ]; dst = [ "*:*" "autogroup:internet:*" ]; }
-      # Guests, and bree's undeclared devices: exit nodes; bastion's web ports.
-      { action = "accept"; src = [ "group:guests" "bree@" ];
-        dst = [ "autogroup:internet:*" "tag:bastion:80,443" ]; }
-      # bastion: deploys to the relays; backup pulls from the relays and
-      # from megakill (the phone runs no SSH).
-      { action = "accept"; src = [ "tag:bastion" ]; dst = [ "tag:relay:22" "tag:admin:22" ]; }
-      # The relays' gatus: host checks by ping (bastion, each other, megakill).
-      { action = "accept"; src = [ "tag:relay" ]; proto = "icmp";
-        dst = [ "tag:bastion:*" "tag:relay:*" "tag:admin:*" ]; }
-      { action = "accept"; src = [ "tag:relay" ]; proto = "ipv6-icmp";
-        dst = [ "tag:bastion:*" "tag:relay:*" "tag:admin:*" ]; }
-      # Telemetry to observability.
-      { action = "accept"; src = [ "tag:bastion" "tag:relay" "tag:admin" ];
-        dst = [ "tag:observability:${otlp}" ]; }
-    ];
+      (allow [ admin ] [ "*:*" internet ])
+      # Public sites resolve to bastion over MagicDNS.
+      (allow [ "group:guests" "bree@" ] [ internet (on bastion "80,443") ])
+      # Deploys and backup pulls.
+      (allow [ bastion ] [ (on relay 22) (on admin 22) ])
+      (allow [ bastion relay admin ] [ (on observability 4317) ])
+    ]
+    # gatus
+    ++ ping [ relay ] [ (on bastion "*") (on relay "*") (on admin "*") ];
   };
   policyFile = pkgs.writeText "headscale-policy.json" (builtins.toJSON policy);
 
@@ -72,8 +58,7 @@ in {
     script = ''
       set -euo pipefail
       nodes=$(${hs} nodes list -o json)
-      # Declared nodes of bree's (or already tagged ones): set their tags.
-      # Undeclared untagged ones are only reported: they get nothing anyway.
+      # Declared nodes get their tags; undeclared untagged ones are reported.
       ${jq} -r --slurpfile want ${wanted} '
         .[] | select(.user.name == "bree" or ((.tags // []) | length) > 0)
         | (.given_name) as $n
