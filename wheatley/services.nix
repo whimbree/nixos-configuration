@@ -3,7 +3,6 @@
     ./services/nginx.nix
     ../modules/edge-relay.nix
     ./services/headscale.nix
-    ./services/headscale-policy.nix
     ./services/ntfy.nix
     ./services/gatus.nix
   ];

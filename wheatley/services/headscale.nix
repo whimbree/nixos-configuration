@@ -33,7 +33,7 @@ let
 
   stunPort = if edge.enable then 3479 else 3478;
 
-  # ACL policy: services/headscale-policy.nix.
+  # No ACL policy (path ""): every node may reach every other.
   settings = {
     server_url = "https://headscale.whimsical.cloud:443";
     metrics_listen_addr = "127.0.0.1:9090";
@@ -100,6 +100,7 @@ in {
     port = 8080;
     settings = settings // {
       node.ephemeral.inactivity_timeout = "30m";
+      policy.mode = "file"; # no path: no ACL policy, every node may reach every other
     };
   };
 
