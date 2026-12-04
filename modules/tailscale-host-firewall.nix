@@ -21,6 +21,12 @@ in {
 
   config = lib.mkIf cfg.enable {
     services.tailscale.extraSetFlags = [ "--netfilter-mode=nodivert" ];
+    # tailscaled-set only ran at boot: a changed flag waited for a reboot. As a
+    # lasting unit it is restarted when the flags change.
+    systemd.services.tailscaled-set = {
+      serviceConfig.RemainAfterExit = true;
+      restartTriggers = [ (builtins.toJSON config.services.tailscale.extraSetFlags) ];
+    };
 
     networking.firewall.extraCommands = ''
       # Tailscale's chains, empty until tailscaled fills them.
