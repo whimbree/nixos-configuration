@@ -10,6 +10,9 @@
     # NFS server (bastion/networking.nix); a VM with NFS mounts that isn't
     # marked fails its own build (microvm-defaults.nix).
     nfsClient = false;
+    # Firecracker VMM confined (bastion/microvm-sandbox.nix): its own user, a
+    # sandbox that sees only its own files. Turned on VM by VM.
+    vmmSandbox = false;
   };
 
   vms = {
@@ -40,6 +43,7 @@
     blog = {
       tier = 1;
       index = 3;
+      vmmSandbox = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/blog.yaml (ntfy token)
       description = "Blog";

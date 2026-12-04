@@ -76,10 +76,7 @@ in {
   # Secrets directory for VMs
   systemd.tmpfiles.rules = [
     "d /var/lib/microvm-secrets 0700 root root -"
-    # VM state on disk images instead of virtiofs (scripts/vm-to-images): the
-    # hypervisor runs as microvm and must open them read-write.
-    "z /microvms/*/*.img 0600 microvm kvm -"
-    "z /services/*.img 0600 microvm kvm -"
-    "z /blockchain/*.img 0600 microvm kvm -"
+    # The VMs' disk images get their owner from bastion/microvm-sandbox.nix:
+    # their own VMM's user where it is sandboxed, microvm otherwise.
   ];
 }
