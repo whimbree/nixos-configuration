@@ -22,11 +22,15 @@ in {
       # Tailscale's chains, empty until tailscaled fills them.
       for t in iptables ip6tables; do
         $t -w -N ts-forward 2>/dev/null || true
-        $t -w -t nat -N ts-postrouting 2>/dev/null || true
         $t -w -D FORWARD -j ts-forward 2>/dev/null || true
         $t -w -I FORWARD -j ts-forward
-        $t -w -t nat -D POSTROUTING -j ts-postrouting 2>/dev/null || true
-        $t -w -t nat -I POSTROUTING -j ts-postrouting
+        # The nat table may not exist for IPv6 (no ip6table_nat): then
+        # tailscale has no IPv6 NAT either.
+        if $t -w -t nat -nL POSTROUTING >/dev/null 2>&1; then
+          $t -w -t nat -N ts-postrouting 2>/dev/null || true
+          $t -w -t nat -D POSTROUTING -j ts-postrouting 2>/dev/null || true
+          $t -w -t nat -I POSTROUTING -j ts-postrouting
+        fi
       done
       # Tailnet source addresses only from tailscale0 (ts-input's rule).
       iptables -w -I nixos-fw -s ${v4} ! -i tailscale0 -j DROP
