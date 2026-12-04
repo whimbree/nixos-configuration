@@ -28,6 +28,7 @@
     airvpn-sweden = {
       tier = 1;
       index = 1;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       description = "Airvpn Sweden + Tailscale";
@@ -53,6 +54,7 @@
     airvpn-switzerland = {
       tier = 1;
       index = 4;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/airvpn-switzerland.yaml (ntfy token)
@@ -141,6 +143,7 @@
     sftpgo = {
       tier = 3;
       index = 5;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/sftpgo.yaml (ntfy token)
@@ -150,6 +153,7 @@
     webdav = {
       tier = 3;
       index = 6;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/webdav.yaml (ntfy token)
@@ -159,6 +163,7 @@
     fluxer = {
       tier = 3;
       index = 7;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       sops = true; # derive an age key image; secrets/bastion/fluxer.yaml
@@ -168,6 +173,7 @@
     forgejo = {
       tier = 3;
       index = 8;
+      vmmSandbox = true;
       autostart = true;
       description = "Forgejo git forge";
     };

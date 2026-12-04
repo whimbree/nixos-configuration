@@ -20,7 +20,7 @@
 set -uo pipefail
 
 SANDBOXED=${SANDBOXED:-blog}    # a VM with vmmSandbox = true (SANDBOXED=<vm> to test another)
-LEGACY=${LEGACY:-webdav}        # a VM still on the shared microvm user
+LEGACY=${LEGACY:-webrtc}        # a VM still on the shared microvm user
 STATE=/var/lib/microvms
 KEYS=/persist/etc/sops/vm-keys
 STORE_RE='^/nix/store/[0-9a-z]{32}-[^/]+$'
