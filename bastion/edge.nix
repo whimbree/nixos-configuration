@@ -164,6 +164,11 @@ in
       # this hands 80/443 arriving there to the gateway's plain listeners.
       # Only to that address: without -d, every tailnet connection to 80/443
       # (bastion as exit node: any website) went to the gateway instead.
+      # Every earlier copy out first (this ran on each start without removing
+      # them, and the old rule had no -d).
+      while ${ipt} -t nat -D PREROUTING -i tailscale0 -p tcp -m multiport --dports 80,443 -j DNAT --to-destination ${gateway.ip} 2>/dev/null; do :; done
+      while ${ipt} -t nat -D PREROUTING -i tailscale0 -d ${tunnel.home.tailnetIp} -p tcp -m multiport --dports 80,443 -j DNAT --to-destination ${gateway.ip} 2>/dev/null; do :; done
+      while ${ipt} -D FORWARD -i tailscale0 -d ${gateway.ip} -o ${gateway.interface} -p tcp -m multiport --dports 80,443 -j ACCEPT 2>/dev/null; do :; done
       ${ipt} -t nat -A PREROUTING -i tailscale0 -d ${tunnel.home.tailnetIp} -p tcp -m multiport --dports 80,443 -j DNAT --to-destination ${gateway.ip}
       ${ipt} -I FORWARD -i tailscale0 -d ${gateway.ip} -o ${gateway.interface} -p tcp -m multiport --dports 80,443 -j ACCEPT
     '';
