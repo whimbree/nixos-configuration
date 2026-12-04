@@ -15,8 +15,10 @@
 # - microvm@<name> runs as that user in a sandbox that sees an empty root:
 #   /nix/store read-only, its own directory and images, its key image
 #   read-only, /dev/kvm and /dev/net/tun; no capabilities, no IP sockets, its
-#   own PID, IPC and /tmp namespaces, no access to kernel tunables, modules,
-#   logs or the clock. Firecracker's own seccomp filter comes on top.
+#   own IPC and /tmp namespaces, other processes hidden in /proc (but the
+#   host's PID namespace: see PrivatePIDs below), no access to kernel
+#   tunables, modules, logs or the clock. Firecracker's own seccomp filter
+#   comes on top. scripts/vmm-acceptance.sh tests all of this.
 #
 # Firecracker only: cloud-hypervisor (observability) and QEMU (Jellyfin) are
 # separate steps.
