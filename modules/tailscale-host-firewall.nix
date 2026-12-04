@@ -1,4 +1,4 @@
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 # Let the host firewall decide what the tailnet may reach on this host.
 #
 # Tailscale's default netfilter mode puts its own ts-input chain in front of
@@ -15,6 +15,21 @@ let
   # the tailnet carries no IPv6 here: IPv4 rules only.
   ipv6 = config.networking.enableIPv6;
   tables = if ipv6 then "iptables ip6tables" else "iptables";
+
+  # Jumps to tailscale's forwarding and NAT chains, idempotent. Run by the
+  # firewall and after tailscaled starts: switching to nodivert removes them.
+  hooks = ''
+    for t in ${tables}; do
+      $t -w -N ts-forward 2>/dev/null || true
+      $t -w -C FORWARD -j ts-forward 2>/dev/null || $t -w -I FORWARD -j ts-forward
+      # No nat table for IPv6 without ip6table_nat: no IPv6 NAT then.
+      if $t -w -t nat -nL POSTROUTING >/dev/null 2>&1; then
+        $t -w -t nat -N ts-postrouting 2>/dev/null || true
+        $t -w -t nat -C POSTROUTING -j ts-postrouting 2>/dev/null \
+          || $t -w -t nat -I POSTROUTING -j ts-postrouting
+      fi
+    done
+  '';
 in {
   options.homelab.tailscaleHostFirewall.enable =
     lib.mkEnableOption "host firewall rules for tailnet input (tailscale netfilter nodivert)";
@@ -28,20 +43,25 @@ in {
       restartTriggers = [ (builtins.toJSON config.services.tailscale.extraSetFlags) ];
     };
 
+    systemd.services.tailscale-netfilter-hooks = {
+      description = "Hook tailscale's forwarding and NAT chains in (nodivert)";
+      after = [ "tailscaled.service" "tailscaled-set.service" "firewall.service" ];
+      wantedBy = [ "tailscaled.service" "tailscaled-set.service" ];
+      partOf = [ "tailscaled.service" ];
+      path = [ config.networking.firewall.package pkgs.gnugrep ];
+      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+      script = ''
+        # Wait until tailscaled has filled its NAT chain (at most 60 s).
+        for _ in $(seq 60); do
+          iptables -w -t nat -S ts-postrouting 2>/dev/null | grep -q MASQUERADE && break
+          sleep 1
+        done
+        ${hooks}
+      '';
+    };
+
     networking.firewall.extraCommands = ''
-      # Tailscale's chains, empty until tailscaled fills them.
-      for t in ${tables}; do
-        $t -w -N ts-forward 2>/dev/null || true
-        $t -w -D FORWARD -j ts-forward 2>/dev/null || true
-        $t -w -I FORWARD -j ts-forward
-        # The nat table may not exist for IPv6 (no ip6table_nat): then
-        # tailscale has no IPv6 NAT either.
-        if $t -w -t nat -nL POSTROUTING >/dev/null 2>&1; then
-          $t -w -t nat -N ts-postrouting 2>/dev/null || true
-          $t -w -t nat -D POSTROUTING -j ts-postrouting 2>/dev/null || true
-          $t -w -t nat -I POSTROUTING -j ts-postrouting
-        fi
-      done
+      ${hooks}
       # Tailnet source addresses only from tailscale0 (ts-input's rule).
       iptables -w -I nixos-fw -s ${v4} ! -i tailscale0 -j DROP
       ${lib.optionalString ipv6 "ip6tables -w -I nixos-fw -s ${v6} ! -i tailscale0 -j DROP"}
