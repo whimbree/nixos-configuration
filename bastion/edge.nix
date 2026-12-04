@@ -92,7 +92,8 @@ in
     # mkAfter: networking.nix flushes FORWARD and the nat chains and builds
     # FORWARD with -I, so the last insert is evaluated first. These must
     # precede its broader rules and the forward-* services' DNATs.
-    networking.firewall.extraCommands = lib.mkAfter ''
+    # With nftables: bastion/firewall-nft.nix.
+    networking.firewall.extraCommands = lib.mkIf (!config.networking.nftables.enable) (lib.mkAfter ''
       # Mark each new connection by where it came in, and restore the mark on
       # its other packets so the policy rules route replies back the same
       # way. Not on packets arriving from the tunnel: those go forward to the
@@ -171,7 +172,7 @@ in
       while ${ipt} -D FORWARD -i tailscale0 -d ${gateway.ip} -o ${gateway.interface} -p tcp -m multiport --dports 80,443 -j ACCEPT 2>/dev/null; do :; done
       ${ipt} -t nat -A PREROUTING -i tailscale0 -d ${tunnel.home.tailnetIp} -p tcp -m multiport --dports 80,443 -j DNAT --to-destination ${gateway.ip}
       ${ipt} -I FORWARD -i tailscale0 -d ${gateway.ip} -o ${gateway.interface} -p tcp -m multiport --dports 80,443 -j ACCEPT
-    '';
+    '');
     # Remote unlock without a port at the house: the initrd dials the relay on
     # its own tunnel (edge.tunnel.initrd), and the passphrase is entered with
     #   ssh -J wheatley root@${tunnel.initrd.ip}
@@ -328,7 +329,7 @@ in
       timerConfig = { OnBootSec = "2min"; OnUnitActiveSec = "5min"; };
     };
 
-    networking.firewall.extraStopCommands = ''
+    networking.firewall.extraStopCommands = lib.mkIf (!config.networking.nftables.enable) ''
       ${ipt} -t mangle -D PREROUTING -j edge-mark 2>/dev/null || true
       ${sb ''
         ${ipt} -D INPUT -i ${st.interface} -j edge-input 2>/dev/null || true

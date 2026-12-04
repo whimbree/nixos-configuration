@@ -13,6 +13,8 @@ let
   forgejoAutostart = (vmLib.getVM "forgejo").autostart;
   webrtcAutostart = (vmLib.getVM "webrtc").autostart;
   forgejoRunnerRegistered = vmLib.getAllVMs ? forgejo-runner;
+  # With nftables the rules below are bastion/firewall-nft.nix instead.
+  nft = config.networking.nftables.enable;
 
   # One ACCEPT per observed MicroVM co-located with this hypervisor, derived
   # from registry policy. The observability VM itself is excluded because its
@@ -46,13 +48,13 @@ let
     ip6tables -I FORWARD -i vm+ -j DROP
   '';
 in {
-  imports = [ ./edge.nix ];
+  imports = [ ./edge.nix ./firewall-nft.nix ];
 
   networking = {
     useNetworkd = true;
     firewall = {
       enable = true;
-      extraCommands = ''
+      extraCommands = lib.mkIf (!nft) ''
         ${antiSpoof}
         # Flush stale NAT/FORWARD rules from previous runs before re-adding
         # Without this, nixos-rebuild appends duplicates and old service rules persist
@@ -155,7 +157,7 @@ in {
         };
       }) (lib.genList (i: i) maxVMsPerTier)) (lib.genList (i: i) maxTiers)));
 
-  systemd.services.forward-http-gateway = {
+  systemd.services.forward-http-gateway = lib.mkIf (!nft) {
     description = "Forward bastion:80|443 to gateway:80|443";
     after = [ "firewall.service" "network.target" "microvm@gateway.service" ];
     requires = [ "microvm@gateway.service" ];
@@ -225,7 +227,7 @@ in {
     '';
   };
 
-  systemd.services.forward-forgejo-ssh = lib.mkIf forgejoAutostart {
+  systemd.services.forward-forgejo-ssh = lib.mkIf (!nft && forgejoAutostart) {
     description = "Forward bastion:2222 to forgejo:2222 git SSH";
     after = [ "firewall.service" "network.target" "microvm@forgejo.service" ];
     requires = [ "microvm@forgejo.service" ];
@@ -274,7 +276,7 @@ in {
     '';
   };
 
-  systemd.services.forward-airvpn-usa-socks = {
+  systemd.services.forward-airvpn-usa-socks = lib.mkIf (!nft) {
     description = "Forward bastion:4949 to airvpn-usa:1080 SOCKS proxy";
     after = [ "firewall.service" "network.target" "microvm@airvpn-usa.service" ];
     requires = [ "microvm@airvpn-usa.service" ];
@@ -322,7 +324,7 @@ in {
     '';
   };
 
-  systemd.services.forward-airvpn-sweden-socks = {
+  systemd.services.forward-airvpn-sweden-socks = lib.mkIf (!nft) {
     description = "Forward bastion:5151 to airvpn-sweden:1080 SOCKS proxy";
     after = [ "firewall.service" "network.target" "microvm@airvpn-sweden.service" ];
     requires = [ "microvm@airvpn-sweden.service" ];
@@ -370,7 +372,7 @@ in {
     '';
   };
 
-  systemd.services.forward-airvpn-switzerland-socks = {
+  systemd.services.forward-airvpn-switzerland-socks = lib.mkIf (!nft) {
     description = "Forward bastion:5252 to airvpn-switzerland:1080 SOCKS proxy";
     after = [ "firewall.service" "network.target" "microvm@airvpn-switzerland.service" ];
     requires = [ "microvm@airvpn-switzerland.service" ];
@@ -418,7 +420,7 @@ in {
     '';
   };
 
-  systemd.services.forward-airvpn-switzerland-monero = {
+  systemd.services.forward-airvpn-switzerland-monero = lib.mkIf (!nft) {
     description = "Forward bastion:18089 to airvpn-switzerland:46279 monero rpc";
     after = [ "firewall.service" "network.target" "microvm@airvpn-switzerland.service" ];
     requires = [ "microvm@airvpn-switzerland.service" ];
@@ -466,7 +468,7 @@ in {
     '';
   };
 
-  systemd.services.forward-webrtc-coturn = lib.mkIf webrtcAutostart {
+  systemd.services.forward-webrtc-coturn = lib.mkIf (!nft && webrtcAutostart) {
     description = "Forward TURN ports to webrtc microvm";
     after = [ "firewall.service" "network.target" "microvm@webrtc.service" ];
     requires = [ "microvm@webrtc.service" ];
@@ -548,7 +550,7 @@ in {
     '';
   };
 
-  systemd.services.forward-webrtc-livekit = lib.mkIf webrtcAutostart {
+  systemd.services.forward-webrtc-livekit = lib.mkIf (!nft && webrtcAutostart) {
     description = "Forward LiveKit media ports to webrtc microvm";
     after = [ "firewall.service" "network.target" "microvm@webrtc.service" ];
     requires = [ "microvm@webrtc.service" ];
