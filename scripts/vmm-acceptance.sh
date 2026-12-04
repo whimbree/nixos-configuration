@@ -25,6 +25,7 @@ KEYS=/persist/etc/sops/vm-keys
 STORE_RE='^/nix/store/[0-9a-z]{32}-[^/]+$'
 
 fails=0 passes=0 errors=0 skips=0
+restart_result="" restart_ok=""
 pass()  { printf '  PASS   %s\n' "$*"; passes=$((passes + 1)); }
 fail()  { printf '  FAIL   %s\n' "$*"; fails=$((fails + 1)); }
 error() { printf '  ERROR  %s\n' "$*"; errors=$((errors + 1)); }
@@ -81,7 +82,15 @@ done
 
 if [ "${1:-}" = --restart ]; then
   echo "== restarting $SANDBOXED and $LEGACY"
+  t0=$(date +%s)
   systemctl restart "microvm@$SANDBOXED" "microvm@$LEGACY" || die "restart failed"
+  took=$(( $(date +%s) - t0 ))
+  # A stop must end without systemd's timeout and SIGKILL (2026-12-03: with
+  # PrivatePIDs the VMM ignored SIGTERM; every stop took 150 s, then KILL).
+  killed=$(journalctl -u "microvm@$SANDBOXED" -u "microvm@$LEGACY" --since "@$t0" -o cat 2>/dev/null \
+    | grep -E "stop-sigterm' timed out|with signal SIGKILL" || true)
+  restart_result="restart took ${took}s"
+  [ -z "$killed" ] && restart_ok=1 || restart_ok=""
   for _ in $(seq 60); do
     [ "$(systemctl is-active "microvm@$SANDBOXED")" = active ] \
       && [ "$(systemctl is-active "microvm@$LEGACY")" = active ] && break
@@ -107,6 +116,10 @@ other=$(readlink -- "$STATE/$LEGACY/current") || die "cannot read $LEGACY/curren
 
 echo "== 1. VMs run with their intended identities"
 pass "$SANDBOXED and $LEGACY active"
+if [ -n "${restart_result:-}" ]; then
+  [ -n "$restart_ok" ] && pass "both stopped without timeout or SIGKILL ($restart_result)" \
+    || fail "a stop timed out or needed SIGKILL ($restart_result)"
+fi
 kvm=$(getent group kvm | cut -d: -f3)
 field() { awk -v k="$2:" '$1 == k {$1=""; sub(/^ /, ""); print}' "/proc/$1/status"; }
 check_ids() { # pid, vm, user, primary group: real, effective, saved and

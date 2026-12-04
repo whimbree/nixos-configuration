@@ -108,7 +108,10 @@ in {
   # RemainAfterExit), so a switch that changes it restarts no VM.
   systemd.services."microvm-verify@" = {
     description = "Check MicroVM '%i' runner pointers";
-    requires = [ "microvm-confine-pointers.service" ];
+    # After the cleanup, but not requiring it: it stays active, and a switch
+    # restarting it would take every VM down through this unit. The checks
+    # below stand on their own.
+    wants = [ "microvm-confine-pointers.service" ];
     after = [ "microvm-confine-pointers.service" ];
     serviceConfig.Type = "oneshot";
     path = [ pkgs.coreutils config.nix.package ];
