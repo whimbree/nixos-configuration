@@ -18,6 +18,9 @@
 # as shell code: they are checked against a store-path pattern and passed as
 # single arguments.
 set -uo pipefail
+# Never end a pipeline in "grep -q": it exits at the first match, the writer
+# then dies of SIGPIPE, and pipefail turns the match into a failure. Plain
+# grep (to /dev/null) reads to the end.
 
 SANDBOXED=${SANDBOXED:-blog}    # a VM with vmmSandbox = true (SANDBOXED=<vm> to test another)
 LEGACY=${LEGACY:-observability} # a VM still on the shared microvm user (cloud-hypervisor)
@@ -102,7 +105,7 @@ if [ "${1:-}" = --restart ]; then
     r=no
     for _ in $(seq 15); do
       if journalctl -u "microvm@$v" --since "@$t0" -o cat 2>/dev/null \
-           | grep -qE "Reached target System (Reboot|Power-Off)|reboot: (Restarting system|Power down)"; then r=yes; break; fi
+           | grep -E "Reached target System (Reboot|Power.Off)|reboot: (Restarting system|Power down)" >/dev/null; then r=yes; break; fi
       sleep 1
     done
     clean+=("$v:$r")
@@ -340,7 +343,7 @@ dep() { # verify instance: does a unit requiring it run?
 }
 since=$(date +%s)
 if dep "$t"; then fail "a dependent ran despite a failed check"; else
-  if journalctl -u "microvm-verify@$t" --since "@$since" -o cat 2>/dev/null | grep -q "is not $t's MicroVM runner"; then
+  if journalctl -u "microvm-verify@$t" --since "@$since" -o cat 2>/dev/null | grep "is not $t's MicroVM runner" >/dev/null; then
     pass "a dependent did not run; the check failed for the expected reason"
   else error "a dependent did not run, but the check's failure reason was not found"; fi
 fi
@@ -362,7 +365,7 @@ for st in /proc/"$pid"/task/*/status; do
   f=$(awk '/^Seccomp_filters:/{print $2}' "$st"); [ -z "$minf" ] || [ "$f" -lt "$minf" ] && minf=$f
 done
 [ "$bad" = 0 ] && pass "seccomp filtering on every thread (at least $minf filters each)" || fail "$bad threads without seccomp filtering"
-find "/proc/$pid/fd" -lname /dev/kvm 2>/dev/null | grep -q . \
+find "/proc/$pid/fd" -lname /dev/kvm 2>/dev/null | grep . >/dev/null \
   && pass "the VMM holds /dev/kvm (control: authorized access works)" || fail "the VMM has no /dev/kvm open"
 devs=$(find "$root/dev" \( -type c -o -type b \) -printf '%P\n') || error "find failed on the VMM's /dev"
 devs=$(sort <<<"$devs" | tr '\n' ' ')
@@ -396,7 +399,7 @@ else fail "wheatley-deploy cannot use the nix-daemon (tonight's VPS deploys woul
 for u in microvm "vm-$SANDBOXED" nobody; do
   since=$(date +%s)
   if nixtry "$u"; then fail "$u can use the nix-daemon"
-  elif journalctl -u 'nix-daemon*' --since "@$since" -o cat 2>/dev/null | grep -q "'$u' is not allowed to connect"; then
+  elif journalctl -u 'nix-daemon*' --since "@$since" -o cat 2>/dev/null | grep "'$u' is not allowed to connect" >/dev/null; then
     pass "$u cannot use the nix-daemon (refused by the daemon)"
   else error "$u: nix failed, but the daemon logged no refusal"; fi
 done
