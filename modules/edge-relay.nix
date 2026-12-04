@@ -25,6 +25,10 @@ let
     };
   };
   localTlsPort = 8443;
+  nft = config.networking.nftables.enable;
+  # edge.forwards writes ranges the iptables way (a:b); nftables wants a-b.
+  nftPort = p: builtins.replaceStrings [ ":" ] [ "-" ] p;
+  local = "127.0.0.0/8, 100.64.0.0/10, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16";
 in
 {
   config = lib.mkMerge [{
@@ -84,7 +88,7 @@ in
     # the client's address intact; bastion routes the replies back to us.
     # The VMs' own outbound traffic (once live) leaves with our
     # address. Own chains, so a firewall reload replaces them cleanly.
-    networking.firewall.extraCommands = ''
+    networking.firewall.extraCommands = lib.mkIf (!nft) ''
       iptables -t nat -N edge-dnat 2>/dev/null || iptables -t nat -F edge-dnat
       ${lib.concatMapStrings (f: ''
         iptables -t nat -A edge-dnat -p ${f.proto} --dport ${f.port} -j DNAT --to-destination ${f.ip}${lib.optionalString (f.to != null) ":${f.to}"}
@@ -121,12 +125,47 @@ in
       iptables -D FORWARD -j edge-forward 2>/dev/null || true
       iptables -I FORWARD -j edge-forward
     '';
-    networking.firewall.extraStopCommands = ''
+    networking.firewall.extraStopCommands = lib.mkIf (!nft) ''
       iptables -t nat -D OUTPUT -m addrtype --dst-type LOCAL -j edge-dnat-local 2>/dev/null || true
       iptables -t nat -D PREROUTING -i ${relay.uplink} -j edge-dnat 2>/dev/null || true
       iptables -t nat -D POSTROUTING -j edge-snat 2>/dev/null || true
       iptables -D FORWARD -j edge-forward 2>/dev/null || true
     '';
+
+    # The same as one nftables table (hosts with networking.nftables).
+    networking.nftables.tables.edge = lib.mkIf nft {
+      family = "ip";
+      content = ''
+        chain to-vms {
+          ${lib.concatMapStrings (f: ''
+            ${f.proto} dport ${nftPort f.port} dnat to ${f.ip}${lib.optionalString (f.to != null) ":${f.to}"}
+          '') edge.forwards}
+        }
+        chain prerouting {
+          type nat hook prerouting priority dstnat; policy accept;
+          iifname "${relay.uplink}" jump to-vms
+        }
+        chain output {
+          # This host's own connections to its public address (gatus).
+          type nat hook output priority dstnat; policy accept;
+          fib daddr type local ip daddr != { ${local} } jump to-vms
+        }
+        chain postrouting {
+          type nat hook postrouting priority srcnat; policy accept;
+          ip saddr ${edge.vmSubnet} oifname "${relay.uplink}" masquerade
+        }
+        chain forward {
+          # Only into the tunnel for DNATed connections, and out of it to
+          # the internet; nothing else crosses.
+          type filter hook forward priority filter; policy accept;
+          ct state established,related accept
+          iifname "${relay.uplink}" oifname "${tunnel.interface}" ct status dnat accept
+          iifname "${tunnel.interface}" oifname "${relay.uplink}" ip saddr ${edge.vmSubnet} accept
+          iifname "${tunnel.interface}" drop
+          oifname "${tunnel.interface}" drop
+        }
+      '';
+    };
 
     services.nginx = {
       # Each relayed connection holds two sockets; nginx's default of 512 is low.
