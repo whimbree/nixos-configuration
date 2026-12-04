@@ -154,6 +154,9 @@ in {
           ++ map (p: "-${p}") (images name);
 
         PrivateDevices = true;
+        # PrivateDevices mounts the host's /dev/pts: other sessions'
+        # terminals (theirs, mode 0620). Firecracker uses none.
+        InaccessiblePaths = [ "-/dev/pts" ];
         DevicePolicy = "closed";
         DeviceAllow = [ "/dev/kvm rw" "/dev/net/tun rw" ];
         PrivateTmp = true;
