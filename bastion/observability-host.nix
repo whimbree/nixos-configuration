@@ -10,11 +10,11 @@ let
   vmName = observability.vm.hostname;
 in
 {
-  # microvm@.service runs as the unprivileged microvm:kvm identity. Grant that
+  # microvm@.service runs as the unprivileged microvm user (group microvm). Grant that
   # group access only to the operator-created ClickHouse zvol, not to the broad
   # disk group or other host block devices.
   services.udev.extraRules = lib.optionalString config.boot.zfs.enabled ''
-    ACTION=="add|change", KERNEL=="zd*", SUBSYSTEM=="block", PROGRAM=="${config.boot.zfs.package}/lib/udev/zvol_id $devnode", RESULT=="${clickhouseZvol}", OWNER="root", GROUP="kvm", MODE="0660"
+    ACTION=="add|change", KERNEL=="zd*", SUBSYSTEM=="block", PROGRAM=="${config.boot.zfs.package}/lib/udev/zvol_id $devnode", RESULT=="${clickhouseZvol}", OWNER="root", GROUP="microvm", MODE="0660"
   '';
 
   systemd.services.observability-zvol-permissions = {
@@ -45,7 +45,7 @@ in
         --settle
 
       permissions=$(stat -Lc '%G:%a' ${lib.escapeShellArg clickhouseDevice})
-      if [[ "$permissions" != "kvm:660" ]]; then
+      if [[ "$permissions" != "microvm:660" ]]; then
         echo "Unexpected observability zvol permissions: $permissions" >&2
         exit 1
       fi
