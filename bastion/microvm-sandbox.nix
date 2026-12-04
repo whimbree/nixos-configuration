@@ -1,0 +1,135 @@
+{ lib, pkgs, ... }:
+# Each Firecracker VMM confined to its own VM (phases 2 and 3 of the VMM
+# confinement; phase 1, microvm-confine.nix, keeps root from running what a
+# VMM can change). For every VM with vmmSandbox = true in the registry:
+#
+# - its own user and group, vm-<name>, with a fixed ID (3000 + 100 * tier +
+#   index), in kvm for /dev/kvm. Until then every VMM ran as "microvm" and
+#   could open every VM's disks and sops key image.
+# - its files are that user's alone: the VM directory's contents, its disk
+#   images (0600), its sops key image (root:vm-<name> 0440,
+#   modules/sops-vm-keys.nix).
+# - its tap is created here, owned by that user, instead of by the runner's
+#   tap-up script (which hard-codes "microvm", and which root ran from the
+#   VM's directory).
+# - microvm@<name> runs as that user in a sandbox that sees an empty root:
+#   /nix/store read-only, its own directory and images, its key image
+#   read-only, /dev/kvm and /dev/net/tun; no capabilities, no IP sockets, its
+#   own PID, IPC and /tmp namespaces, no access to kernel tunables, modules,
+#   logs or the clock. Firecracker's own seccomp filter comes on top.
+#
+# Firecracker only: cloud-hypervisor (observability) and QEMU (Jellyfin) are
+# separate steps.
+let
+  stateDir = "/var/lib/microvms";
+  vmLib = import ./lib/vm-lib.nix { inherit lib; };
+  sandboxed = lib.filterAttrs (_: vm: vm.vmmSandbox) vmLib.getAllVMs;
+
+  user = name: "vm-${name}";
+  id = vm: 3000 + vm.tier * 100 + vm.index;
+  tap = vm: "vm${toString (vm.tier * 100 + vm.index)}";
+
+  # Disk images outside the VM's own directories (/microvms/<name>,
+  # /services/<name>.img), by VM.
+  extraImages = {
+    jellyfin = [ "/services/jellyfin-config.img" ];
+    airvpn-switzerland = [ "/blockchain/monerod.img" ];
+  };
+  images = name:
+    [ "/services/${name}.img" ] ++ (extraImages.${name} or [ ]);
+
+  ip = "${pkgs.iproute2}/bin/ip";
+in {
+  users.users = lib.mapAttrs' (name: vm: lib.nameValuePair (user name) {
+    isSystemUser = true;
+    uid = id vm;
+    group = user name;
+    extraGroups = [ "kvm" ];
+    description = "Firecracker VMM of ${name} (bastion/microvm-sandbox.nix)";
+  }) sandboxed;
+  users.groups = lib.mapAttrs' (name: vm:
+    lib.nameValuePair (user name) { gid = id vm; }) sandboxed;
+
+  # Disk image owners, set by tmpfiles at boot and switch, for every VM: its
+  # own VMM's user where sandboxed, the shared microvm user otherwise (one
+  # rule per image, so nothing competes). The VM directory's contents
+  # (sockets, auto-created images) are handed over below.
+  systemd.tmpfiles.settings."12-microvm-images" = lib.mkMerge (lib.mapAttrsToList (name: vm:
+    lib.genAttrs ([ "/microvms/${name}/*.img" ] ++ images name)
+      (_: { z = if vm.vmmSandbox
+        then { user = user name; group = user name; mode = "0600"; }
+        else { user = "microvm"; group = "kvm"; mode = "0600"; }; })
+  ) vmLib.getAllVMs);
+
+  systemd.services = lib.mkMerge (lib.mapAttrsToList (name: vm: {
+    # The tap, created for this VM's user.
+    "microvm-tap-interfaces@${name}".serviceConfig = {
+      ExecStart = lib.mkForce (pkgs.writeShellScript "tap-up-${name}" ''
+        set -euo pipefail
+        if [ -e /sys/class/net/${tap vm} ]; then ${ip} link delete ${tap vm}; fi
+        ${ip} tuntap add name ${tap vm} mode tap user ${user name} vnet_hdr
+        ${ip} link set ${tap vm} up
+      '');
+      ExecStop = lib.mkForce "-${ip} link delete ${tap vm}";
+    };
+
+    # Hand what's already in the VM directory to its user, except the
+    # pointers root must keep (microvm-confine.nix).
+    "microvm-sandbox-own@${name}" = {
+      description = "Hand ${name}'s MicroVM files to its own user";
+      wantedBy = [ "microvm@${name}.service" ];
+      before = [ "microvm@${name}.service" ];
+      after = [ "microvm-confine-pointers.service" ];
+      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+      path = [ pkgs.coreutils pkgs.findutils ];
+      script = ''
+        find ${stateDir}/${name} -mindepth 1 -maxdepth 1 \
+          ! -name current ! -name booted ! -name flake ! -name toplevel \
+          -exec chown -h ${user name}:${user name} {} +
+      '';
+    };
+
+    "microvm@${name}" = {
+      serviceConfig = {
+        User = lib.mkForce (user name);
+        Group = lib.mkForce (user name);
+        SupplementaryGroups = [ "kvm" ];
+        UMask = "0077";
+
+        # Only what this VM needs, on an otherwise empty root.
+        TemporaryFileSystem = [ "/" ];
+        MountAPIVFS = true;
+        BindReadOnlyPaths = [ "/nix/store" "-/persist/etc/sops/vm-keys/${name}.img" ];
+        BindPaths = [ "${stateDir}/${name}" "-/microvms/${name}" "/dev/kvm" "/dev/net/tun" ]
+          ++ map (p: "-${p}") (images name);
+
+        PrivateDevices = true;
+        DevicePolicy = "closed";
+        DeviceAllow = [ "/dev/kvm rw" "/dev/net/tun rw" ];
+        PrivateTmp = true;
+        PrivateIPC = true;
+        PrivatePIDs = true;
+        ProtectHostname = true;
+        ProtectClock = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectKernelLogs = true;
+        ProtectControlGroups = true;
+        ProtectProc = "invisible";
+
+        NoNewPrivileges = true;
+        CapabilityBoundingSet = "";
+        AmbientCapabilities = "";
+        RestrictSUIDSGID = true;
+        RestrictNamespaces = true;
+        RestrictRealtime = true;
+        LockPersonality = true;
+        SystemCallArchitectures = "native";
+
+        # A VMM talks to its tap and its Unix sockets, never to the network.
+        RestrictAddressFamilies = [ "AF_UNIX" ];
+        IPAddressDeny = "any";
+      };
+    };
+  }) sandboxed);
+}

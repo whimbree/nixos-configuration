@@ -25,6 +25,7 @@
     ./observability-host.nix
     ./microvm.nix
     ./microvm-confine.nix
+    ./microvm-sandbox.nix
     ./sops.nix
     ./modules/sops-vm-keys.nix
     ./microvm-weekly-update.nix

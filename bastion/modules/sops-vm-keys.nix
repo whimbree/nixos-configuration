@@ -16,6 +16,9 @@
 let
   vmLib = import ../lib/vm-lib.nix { inherit lib; };
   sopsVMs = lib.filterAttrs (_n: v: v.sops or false) vmLib.getAllVMs;
+  # Readable only by its own VMM where that runs as its own user
+  # (bastion/microvm-sandbox.nix); otherwise by the shared kvm group.
+  keyGroup = vmName: if vmLib.getAllVMs.${vmName}.vmmSandbox then "vm-${vmName}" else "kvm";
 
   seedFile = ../../secrets/microvm-key-seed.yaml;
   sshHostKey = "/etc/ssh/ssh_host_ed25519_key";
@@ -80,6 +83,7 @@ in {
           have=$(debugfs -R "cat key.txt" "$img" 2>/dev/null | tr -d '\0\n' || true)
           if [ "$have" = "$want" ]; then
             echo "key image for ${vmName} up to date"
+            chown root:${keyGroup vmName} "$img"; chmod 0440 "$img"
             exit 0
           fi
           echo "key image for ${vmName} stale or unreadable, rebuilding"
@@ -100,7 +104,7 @@ in {
         # bites any VM name longer than 11 chars, e.g. forgejo-runner,
         # observability).
         mke2fs -t ext4 -q -L "${lib.substring 0 16 "sops-${vmName}"}" -d "$stage" "$tmp"
-        chown root:kvm "$tmp"
+        chown root:${keyGroup vmName} "$tmp"
         chmod 0440 "$tmp"
         mv -f "$tmp" "$img"
         echo "built key image for ${vmName}"
