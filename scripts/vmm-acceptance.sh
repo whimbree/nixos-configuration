@@ -96,10 +96,16 @@ if [ "${1:-}" = --restart ]; then
   # Ctrl-Alt-Del makes them reboot (reboot=k), which ends the VMM.
   # The kernel's last line ("reboot: Restarting system") does not always
   # reach the log before the VMM exits; systemd's reboot target does.
+  # The console lines reach the journal with a delay: look for up to 15 s.
   clean=()
   for v in "$SANDBOXED" "$LEGACY"; do
-    journalctl -u "microvm@$v" --since "@$t0" -o cat 2>/dev/null | grep -qE "Reached target System Reboot|reboot: Restarting system" \
-      && clean+=("$v:yes") || clean+=("$v:no")
+    r=no
+    for _ in $(seq 15); do
+      if journalctl -u "microvm@$v" --since "@$t0" -o cat 2>/dev/null \
+           | grep -qE "Reached target System Reboot|reboot: Restarting system"; then r=yes; break; fi
+      sleep 1
+    done
+    clean+=("$v:$r")
   done
   for _ in $(seq 60); do
     [ "$(systemctl is-active "microvm@$SANDBOXED")" = active ] \
@@ -190,10 +196,15 @@ for dev in /dev/kvm /dev/vhost-net /dev/vhost-vsock; do
 done
 
 echo "== 3. $SANDBOXED's VMM cannot reach other guests' disks or credentials"
+# Disks of its own outside /microvms/<vm> and /services/<vm>.img
+# (bastion/microvm-sandbox.nix extraImages).
+own_extra=""
+case $SANDBOXED in jellyfin) own_extra=/services/jellyfin-config.img;; airvpn-switzerland) own_extra=/blockchain/monerod.img;; esac
 n=0
 for f in /services/*.img /microvms/*/*.img /blockchain/*.img "$KEYS"/*.img; do
   [ -e "$f" ] || continue
   case $f in "$KEYS/$SANDBOXED.img"|"/services/$SANDBOXED.img"|/microvms/"$SANDBOXED"/*) continue;; esac
+  [ -n "$own_extra" ] && [ "$f" = "$own_extra" ] && continue
   expect_denied "vm-$SANDBOXED cannot read $f" "vm-$SANDBOXED" "" head -c1 -- "$f"; n=$((n + 1))
 done
 [ "$n" -gt 0 ] || error "found no other guests' images to test"
