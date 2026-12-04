@@ -56,10 +56,18 @@
       # retry. A healthy connect finishes in a few seconds; 20s only trips when
       # Headscale is unreachable. Retry for ~10 minutes; after one success
       # tailscaled keeps the connection alive across transient outages on its own.
+      # Already connected (a switch, not a boot): nothing to do. Otherwise
+      # `tailscale up` must restate every non-default setting, or it refuses.
+      if ${pkgs.tailscale}/bin/tailscale status --json 2>/dev/null \
+          | ${pkgs.gnugrep}/bin/grep -q '"BackendState": *"Running"'; then
+        echo "tailscale-autoconnect: already connected" >&2
+        exit 0
+      fi
       for _ in $(seq 1 60); do
         if ${pkgs.coreutils}/bin/timeout --kill-after=5s 20s \
             ${pkgs.tailscale}/bin/tailscale up \
               --advertise-exit-node \
+              --accept-dns=false \
               --login-server=https://headscale.whimsical.cloud; then
           echo "tailscale-autoconnect: connected to Headscale!" >&2
           ${pkgs.tailscale}/bin/tailscale status >&2 || true
