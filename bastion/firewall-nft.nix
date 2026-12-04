@@ -1,4 +1,4 @@
-{ config, lib, observability, edge, ... }:
+{ config, lib, observability, edge, self, ... }:
 # bastion's firewall: one nftables table, built from the VM registry,
 # edge.nix and observability.nix. Only with homelab.nftables
 # (modules/nftables.nix); without it, networking.nix and edge.nix keep their
@@ -22,6 +22,25 @@ let
   houseNet = "192.168.69.0/24";
   vms = edge.vmSubnet;
   tier0 = "10.0.0.0/24"; # the gateway's tier
+
+  # Tightening (step 5b): false = rules that would block only log
+  # ("fw-tighten:" in journalctl -k) and let through; true = they block.
+  enforce = false;
+  # What a tightened rule does with a new connection it doesn't allow.
+  tighten = what: ''
+    ct state new limit rate 10/minute log prefix "fw-tighten: ${what}: "
+    ${if enforce then "drop" else "accept"} comment "${what}: not allowed${lib.optionalString (!enforce) " (observing: logged, let through)"}"
+  '';
+
+  # The gateway's backends, from its own configuration: every proxyPass and
+  # Anubis target that is a VM (http://10.0.T.N:PORT).
+  gatewayCfg = self.nixosConfigurations.gateway.config;
+  backendUrls = lib.concatMap (v: map (l: l.proxyPass) (lib.attrValues v.locations))
+      (lib.attrValues gatewayCfg.services.nginx.virtualHosts)
+    ++ lib.mapAttrsToList (_: i: i.settings.TARGET or null) gatewayCfg.services.anubis.instances;
+  gatewayBackends = lib.unique (lib.concatMap (u:
+    let m = if u == null then null else builtins.match "https?://(10\\.0\\.[0-9]+\\.[0-9]+):([0-9]+).*" u;
+    in lib.optional (m != null) "${builtins.elemAt m 0} . ${builtins.elemAt m 1}") backendUrls);
 
   tunnels = [ tunnel.interface ] ++ lib.optional standby.enable standby.tunnel.interface;
   relays = [ tunnel.relay.ip ] ++ lib.optional standby.enable standby.tunnel.relay.ip;
@@ -83,6 +102,8 @@ in {
         set nfs_clients { type ipv4_addr; elements = ${set nfsClients} }
         set otlp_producers { type ipv4_addr; elements = ${set observability.producers.directMicrovmIps} }
         set vpn_vms { type ipv4_addr; elements = ${set edge.egressExcept} }
+        # What the gateway's nginx and Anubis proxy to (from its configuration).
+        set gateway_backends { type ipv4_addr . inet_service; elements = ${set gatewayBackends} }
 
         # ---- Before routing ----
 
@@ -144,6 +165,8 @@ in {
           iifname "tailscale0" jump from-tailnet
           iifname ${names tunnels} jump from-relay
           # After the relays (which get nothing beyond their own chain).
+          # VMs would reach the tailnet as bastion (tag:bastion in the ACLs).
+          ip saddr ${vms} oifname "tailscale0" jump vm-to-tailnet
           oifname "tailscale0" accept comment "to the tailnet (masqueraded as bastion)"
           iifname "${uplink}" jump from-house
           ip saddr ${vms} jump from-vms
@@ -175,11 +198,25 @@ in {
           ${lib.optionalString (vmLib.getAllVMs ? forgejo-runner) ''
             ip saddr ${vm "forgejo-runner"} ip daddr ${vm "forgejo"} tcp dport 3000 accept comment "forgejo actions"
           ''}
-          ip daddr ${tier0} accept comment "every VM may reach tier 0 (the gateway)"
-          ip saddr ${tier0} ip daddr ${vms} accept comment "the gateway may reach every VM"
+          ip saddr ${vm "nextcloud"} ip daddr ${gateway.ip} tcp dport 443 accept comment "nextcloud and collabora by their names, straight to the gateway"
+          ip daddr ${tier0} jump vm-to-gateway
+          ip saddr ${tier0} ip daddr . tcp dport @gateway_backends accept comment "the gateway to the backends it proxies"
+          ip saddr ${tier0} ip daddr ${vms} jump gateway-to-vm
           ip daddr 192.168.0.0/16 drop comment "never the home network"
           oifname "${uplink}" accept comment "out through the house (only the AirVPN VMs, see no-leak)"
           drop comment "VM to VM: only through the gateway"
+        }
+
+        chain vm-to-gateway {
+          ${tighten "vm-to-gateway"}
+        }
+
+        chain gateway-to-vm {
+          ${tighten "gateway-to-vm"}
+        }
+
+        chain vm-to-tailnet {
+          ${tighten "vm-to-tailnet"}
         }
 
         chain no-leak {
