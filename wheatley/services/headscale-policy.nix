@@ -4,11 +4,13 @@
 # - Every role is a tag, set by headscale-tags below from the list here, by
 #   node name, at every Headscale start and every 5 minutes. Admins too
 #   (tag:admin: megakill, the phone): all of the tailnet and the exit nodes.
-# - An untagged node gets nothing (fail-closed): a new or renamed device stays
-#   cut off until it is declared here. In Headscale (0.28+) a tagged node is
-#   owned by its tags, not by a user.
-# - liz: exit nodes, and bastion's web ports (the public sites resolve to
-#   bastion's tailnet address over MagicDNS; they are public anyway).
+# - An untagged node of bree's (a new or undeclared device) gets guest access
+#   only, like liz: admin access needs its declaration here. In Headscale
+#   (0.28+) a tagged node is owned by its tags, not by a user, so "bree@"
+#   never matches a declared device.
+# - Guests (group:guests, and bree's undeclared devices): exit nodes, and
+#   bastion's web ports (the public sites resolve to bastion's tailnet
+#   address over MagicDNS; they are public anyway).
 # - Servers and service VMs reach only what they need; the service VMs
 #   (AirVPN exit nodes, observability) reach nothing.
 let
@@ -29,11 +31,14 @@ let
 
   policy = {
     tagOwners = lib.genAttrs allTags (_: [ "bree@" ]);
+    # People who get guest access (exit nodes, the sites): one entry each.
+    groups."group:guests" = [ "liz@" ];
     acls = [
       # Admins: everything, exit nodes included.
       { action = "accept"; src = [ "tag:admin" ]; dst = [ "*:*" "autogroup:internet:*" ]; }
-      # liz: exit nodes; bastion's web ports.
-      { action = "accept"; src = [ "liz@" ]; dst = [ "autogroup:internet:*" "tag:bastion:80,443" ]; }
+      # Guests, and bree's undeclared devices: exit nodes; bastion's web ports.
+      { action = "accept"; src = [ "group:guests" "bree@" ];
+        dst = [ "autogroup:internet:*" "tag:bastion:80,443" ]; }
       # bastion: deploys to the relays; backup pulls from the relays and
       # from megakill (the phone runs no SSH).
       { action = "accept"; src = [ "tag:bastion" ]; dst = [ "tag:relay:22" "tag:admin:22" ]; }
@@ -83,7 +88,7 @@ in {
             echo "tagging $name ($id): $tags"
             ${hs} nodes tag -i "$id" -t "$tags" ;;
           undeclared)
-            echo "<4>$name ($id) is not declared in headscale-policy.nix: no tags, no access" ;;
+            echo "<4>$name ($id) is not declared in headscale-policy.nix: no tags: guest access only" ;;
         esac
       done
     '';
