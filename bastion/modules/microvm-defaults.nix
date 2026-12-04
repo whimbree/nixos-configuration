@@ -202,6 +202,10 @@ in {
     gnupg.sshKeyPaths = [ ];
   };
 
+  # The firewall as one nftables ruleset (modules/nftables.nix; dns-guard
+  # and any rules below in their nftables form).
+  homelab.nftables.enable = true;
+
   # Default networking configuration
   systemd.network.enable = true; # VMs use systemd-networkd
   networking = {
