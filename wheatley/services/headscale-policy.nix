@@ -69,6 +69,16 @@ in {
     script = ''
       set -euo pipefail
       nodes=$(${hs} nodes list -o json)
+      # Every admin device must be there under its name, or nothing is done:
+      # a renamed admin device would otherwise be logged out as undeclared.
+      # (Untagged servers then count as admins: as open as before, no lockout.)
+      missing=$(${jq} -r --slurpfile admins ${admins} '
+        [.[] | select(.user.name == "bree") | .given_name] as $have
+        | $admins[0] - $have | join(" ")' <<<"$nodes")
+      if [ -n "$missing" ]; then
+        echo "<3>admin devices not found by name: $missing; changing no tags" >&2
+        exit 0  # not a failed unit: that would fail (and roll back) a deploy
+      fi
       # bree's nodes: tag the declared ones, log out any other untagged one.
       ${jq} -r --slurpfile want ${wanted} --slurpfile admins ${admins} '
         .[] | select(.user.name == "bree")
