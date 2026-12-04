@@ -11,6 +11,10 @@ let
   cfg = config.homelab.tailscaleHostFirewall;
   v4 = "100.64.0.0/10";
   v6 = "fd7a:115c:a1e0::/48";
+  # Without IPv6 NixOS manages no IPv6 firewall (no ip6 nixos-fw chain), and
+  # the tailnet carries no IPv6 here: IPv4 rules only.
+  ipv6 = config.networking.enableIPv6;
+  tables = if ipv6 then "iptables ip6tables" else "iptables";
 in {
   options.homelab.tailscaleHostFirewall.enable =
     lib.mkEnableOption "host firewall rules for tailnet input (tailscale netfilter nodivert)";
@@ -20,7 +24,7 @@ in {
 
     networking.firewall.extraCommands = ''
       # Tailscale's chains, empty until tailscaled fills them.
-      for t in iptables ip6tables; do
+      for t in ${tables}; do
         $t -w -N ts-forward 2>/dev/null || true
         $t -w -D FORWARD -j ts-forward 2>/dev/null || true
         $t -w -I FORWARD -j ts-forward
@@ -34,10 +38,10 @@ in {
       done
       # Tailnet source addresses only from tailscale0 (ts-input's rule).
       iptables -w -I nixos-fw -s ${v4} ! -i tailscale0 -j DROP
-      ip6tables -w -I nixos-fw -s ${v6} ! -i tailscale0 -j DROP
+      ${lib.optionalString ipv6 "ip6tables -w -I nixos-fw -s ${v6} ! -i tailscale0 -j DROP"}
     '';
     networking.firewall.extraStopCommands = ''
-      for t in iptables ip6tables; do
+      for t in ${tables}; do
         $t -w -D FORWARD -j ts-forward 2>/dev/null || true
         $t -w -t nat -D POSTROUTING -j ts-postrouting 2>/dev/null || true
       done
