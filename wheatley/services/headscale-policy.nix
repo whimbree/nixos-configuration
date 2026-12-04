@@ -1,13 +1,15 @@
 { config, lib, pkgs, ... }:
 # The tailnet's ACL policy: default deny, by tags, no IPs.
 #
-# - Admins are the untagged devices of user bree (megakill, the phone): all
-#   of the tailnet and the exit nodes. In Headscale (0.28+) a tagged node is
-#   owned by its tags, not by a user, so "bree@" never matches a server.
-# - Every other node of bree's carries tags, set by headscale-tags below from
-#   the list here, by node name, at every Headscale start and every 5 minutes.
-#   A bree node that is neither an admin device nor in the list is logged out:
-#   untagged it would count as an admin.
+# - Every role is a tag, set by headscale-tags below from the list here, by
+#   node name, at every Headscale start and every 5 minutes. Admins too
+#   (tag:admin: megakill, the phone): all of the tailnet and the exit nodes.
+# - An untagged node gets nothing (fail-closed): a new or renamed device stays
+#   cut off until it is declared here. In Headscale (0.28+) a tagged node is
+#   owned by its tags, not by a user.
+# - TRANSITION (stage 1): untagged nodes of bree's still get the admin rule,
+#   so nothing is locked out while the tags are first applied. Stage 2 removes
+#   "bree@" from it once every node carries its tags.
 # - liz: exit nodes, and bastion's web ports (the public sites resolve to
 #   bastion's tailnet address over MagicDNS; they are public anyway).
 # - Servers and service VMs reach only what they need; the service VMs
@@ -15,6 +17,8 @@
 let
   # Node name (headscale's given name) -> tags.
   nodeTags = {
+    megakill = [ "tag:admin" ];
+    bree-pixel-9-pro = [ "tag:admin" ];
     bastion = [ "tag:bastion" ];
     wheatley = [ "tag:relay" ];
     atlas = [ "tag:relay" ];
@@ -22,8 +26,6 @@ let
     airvpn-usa = [ "tag:vpn-exit" ];
     observability = [ "tag:observability" ];
   };
-  # bree's admin devices: stay untagged.
-  adminNodes = [ "megakill" "bree-pixel-9-pro" ];
 
   allTags = lib.unique (lib.concatLists (lib.attrValues nodeTags));
   otlp = "4317";
@@ -31,20 +33,20 @@ let
   policy = {
     tagOwners = lib.genAttrs allTags (_: [ "bree@" ]);
     acls = [
-      # Admins: everything, exit nodes included.
-      { action = "accept"; src = [ "bree@" ]; dst = [ "*:*" "autogroup:internet:*" ]; }
+      # Admins: everything, exit nodes included. "bree@": stage 1 only.
+      { action = "accept"; src = [ "tag:admin" "bree@" ]; dst = [ "*:*" "autogroup:internet:*" ]; }
       # liz: exit nodes; bastion's web ports.
       { action = "accept"; src = [ "liz@" ]; dst = [ "autogroup:internet:*" "tag:bastion:80,443" ]; }
       # bastion: deploys to the relays; backup pulls from the relays and
-      # from megakill (an admin device; no other has SSH).
-      { action = "accept"; src = [ "tag:bastion" ]; dst = [ "tag:relay:22" "bree@:22" ]; }
-      # The relays' gatus: host checks by ping.
+      # from megakill (the phone runs no SSH).
+      { action = "accept"; src = [ "tag:bastion" ]; dst = [ "tag:relay:22" "tag:admin:22" ]; }
+      # The relays' gatus: host checks by ping (bastion, each other, megakill).
       { action = "accept"; src = [ "tag:relay" ]; proto = "icmp";
-        dst = [ "tag:bastion:*" "tag:relay:*" "bree@:*" ]; }
+        dst = [ "tag:bastion:*" "tag:relay:*" "tag:admin:*" ]; }
       { action = "accept"; src = [ "tag:relay" ]; proto = "ipv6-icmp";
-        dst = [ "tag:bastion:*" "tag:relay:*" "bree@:*" ]; }
+        dst = [ "tag:bastion:*" "tag:relay:*" "tag:admin:*" ]; }
       # Telemetry to observability.
-      { action = "accept"; src = [ "tag:bastion" "tag:relay" "bree@" ];
+      { action = "accept"; src = [ "tag:bastion" "tag:relay" "tag:admin" ];
         dst = [ "tag:observability:${otlp}" ]; }
     ];
   };
@@ -53,7 +55,6 @@ let
   hs = "${config.services.headscale.package}/bin/headscale";
   jq = "${pkgs.jq}/bin/jq";
   wanted = pkgs.writeText "headscale-node-tags.json" (builtins.toJSON nodeTags);
-  admins = pkgs.writeText "headscale-admin-nodes.json" (builtins.toJSON adminNodes);
 in {
   services.headscale.settings.policy = {
     mode = "file";
@@ -69,34 +70,24 @@ in {
     script = ''
       set -euo pipefail
       nodes=$(${hs} nodes list -o json)
-      # Every admin device must be there under its name, or nothing is done:
-      # a renamed admin device would otherwise be logged out as undeclared.
-      # (Untagged servers then count as admins: as open as before, no lockout.)
-      missing=$(${jq} -r --slurpfile admins ${admins} '
-        [.[] | select(.user.name == "bree") | .given_name] as $have
-        | $admins[0] - $have | join(" ")' <<<"$nodes")
-      if [ -n "$missing" ]; then
-        echo "<3>admin devices not found by name: $missing; changing no tags" >&2
-        exit 0  # not a failed unit: that would fail (and roll back) a deploy
-      fi
-      # bree's nodes: tag the declared ones, log out any other untagged one.
-      ${jq} -r --slurpfile want ${wanted} --slurpfile admins ${admins} '
-        .[] | select(.user.name == "bree")
+      # Declared nodes of bree's (or already tagged ones): set their tags.
+      # Undeclared untagged ones are only reported: they get nothing anyway
+      # (in stage 1 they still count as admins).
+      ${jq} -r --slurpfile want ${wanted} '
+        .[] | select(.user.name == "bree" or ((.tags // []) | length) > 0)
         | (.given_name) as $n
         | if ($want[0][$n] != null) then
             (if ((.tags // []) | sort) != ($want[0][$n] | sort)
              then "tag \(.id) \($want[0][$n] | join(",")) \($n)" else empty end)
-          elif ($admins[0] | index($n)) != null then empty
-          elif ((.tags // []) | length) == 0 then "expire \(.id) - \($n)"
+          elif ((.tags // []) | length) == 0 then "undeclared \(.id) - \($n)"
           else empty end' <<<"$nodes" |
       while read -r op id tags name; do
         case $op in
           tag)
             echo "tagging $name ($id): $tags"
             ${hs} nodes tag -i "$id" -t "$tags" ;;
-          expire)
-            echo "<4>$name ($id) is neither an admin device nor declared: logging it out"
-            ${hs} nodes expire -i "$id" ;;
+          undeclared)
+            echo "<4>$name ($id) is not declared in headscale-policy.nix: no tags, no access" ;;
         esac
       done
     '';
