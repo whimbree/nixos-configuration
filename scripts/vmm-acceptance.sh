@@ -6,6 +6,7 @@
 #
 #   sudo bash scripts/vmm-acceptance.sh            # no VM restarts
 #   sudo bash scripts/vmm-acceptance.sh --restart  # first restart the test VMs
+#   sudo SANDBOXED=navidrome bash scripts/vmm-acceptance.sh  # another sandboxed VM
 #
 # Results: PASS (invariant holds), FAIL (invariant broken), ERROR (the test
 # itself could not decide: missing tool, failed setup, unexpected message),
@@ -18,8 +19,8 @@
 # single arguments.
 set -uo pipefail
 
-SANDBOXED=blog          # a VM with vmmSandbox = true
-LEGACY=airvpn-usa       # a VM still on the shared microvm user
+SANDBOXED=${SANDBOXED:-blog}    # a VM with vmmSandbox = true (SANDBOXED=<vm> to test another)
+LEGACY=${LEGACY:-webdav}        # a VM still on the shared microvm user
 STATE=/var/lib/microvms
 KEYS=/persist/etc/sops/vm-keys
 STORE_RE='^/nix/store/[0-9a-z]{32}-[^/]+$'

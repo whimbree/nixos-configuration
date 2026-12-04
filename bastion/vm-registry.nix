@@ -36,6 +36,7 @@
     airvpn-usa = {
       tier = 1;
       index = 2;
+      vmmSandbox = true;
       autostart = true;
       description = "Airvpn USA + Tailscale";
     };
@@ -97,6 +98,7 @@
     filebrowser = {
       tier = 2;
       index = 2;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/filebrowser.yaml
@@ -106,6 +108,7 @@
     navidrome = {
       tier = 2;
       index = 4;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       description = "Navidrome music server";
