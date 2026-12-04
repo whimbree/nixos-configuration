@@ -42,6 +42,8 @@ let
     [ "/services/${name}.img" ] ++ (extraImages.${name} or [ ]);
 
   ip = "${pkgs.iproute2}/bin/ip";
+  # The user and group running a VM's VMM: its own where sandboxed.
+  owner = name: vm: if vm.vmmSandbox then user name else "microvm";
 in {
   # /dev/kvm, and KVM's in-kernel virtio backends (vhost-net, vhost-vsock),
   # for the VMMs alone. systemd makes them 0666 (any local process could reach
@@ -92,7 +94,41 @@ in {
         SupplementaryGroups = [ "kvm" ];
       };
     }
-  ] ++ lib.mapAttrsToList (name: vm: {
+  ] ++ lib.mapAttrsToList (name: vm: let o = owner name vm; in {
+    # Every VM, sandboxed or not: hand the VM directory (its group; a VM just
+    # made by microvm -c has the shared one), what's already in it and its
+    # key image to whichever user runs its VMM, except the pointers root must
+    # keep (microvm-confine.nix). So vmmSandbox can be turned off again as
+    # well as on: the files follow at the next start.
+    "microvm-sandbox-own@${name}" = {
+      description = "Hand ${name}'s MicroVM files to its VMM's user";
+      # Required at each start (fails closed), after the pointer check; not
+      # lasting, so a switch that changes it restarts no VM.
+      requiredBy = [ "microvm@${name}.service" ];
+      before = [ "microvm@${name}.service" ];
+      requires = [ "microvm-verify@${name}.service" ];
+      # After its key unit too: it may (re)build the key image.
+      after = [ "microvm-verify@${name}.service" "derive-vm-key-${name}.service" ];
+      serviceConfig.Type = "oneshot";
+      path = [ pkgs.coreutils pkgs.findutils ];
+      script = ''
+        d=${stateDir}/${name}
+        if [ -L "$d" ]; then echo "<2>$d is a symlink" >&2; exit 1; fi
+        chown root:${o} "$d"; chmod 1770 "$d"
+        find "$d" -mindepth 1 -maxdepth 1 \
+          ! -name current ! -name booted ! -name flake ! -name toplevel \
+          ! -name '*.untrusted' \
+          -exec chown -h ${o}:${o} {} +
+        # Its key image, readable by its VMM alone, whatever its key unit last
+        # did (2026-12-03: one still active from before kept group microvm,
+        # and the sandboxed VMM could not open it).
+        k=${keyDir}/${name}.img
+        if [ -f "$k" ] && [ ! -L "$k" ]; then
+          chown root:${o} "$k"; chmod 0440 "$k"
+        fi
+      '';
+    };
+  }) vmLib.getAllVMs ++ lib.mapAttrsToList (name: vm: {
     # The tap, created for this VM's user.
     # Drop-ins on microvm.nix's templates ("asDropin"): a plain definition of
     # an instance replaces its template outright (2026-12-03: microvm@blog had
@@ -109,38 +145,6 @@ in {
       '') ];
       ExecStop = lib.mkForce [ "" "-${ip} link delete ${tap vm}" ];
     };
-    };
-
-    # Hand the VM directory (its group; a VM just made by microvm -c has
-    # the shared one) and what's already in it to its user, except the
-    # pointers root must keep (microvm-confine.nix).
-    "microvm-sandbox-own@${name}" = {
-      description = "Hand ${name}'s MicroVM files to its own user";
-      # Required at each start (fails closed), after the pointer check; not
-      # lasting, so a switch that changes it restarts no VM.
-      requiredBy = [ "microvm@${name}.service" ];
-      before = [ "microvm@${name}.service" ];
-      requires = [ "microvm-verify@${name}.service" ];
-      # After its key unit too: it may (re)build the key image.
-      after = [ "microvm-verify@${name}.service" "derive-vm-key-${name}.service" ];
-      serviceConfig.Type = "oneshot";
-      path = [ pkgs.coreutils pkgs.findutils ];
-      script = ''
-        d=${stateDir}/${name}
-        if [ -L "$d" ]; then echo "<2>$d is a symlink" >&2; exit 1; fi
-        chown root:${user name} "$d"; chmod 1770 "$d"
-        find "$d" -mindepth 1 -maxdepth 1 \
-          ! -name current ! -name booted ! -name flake ! -name toplevel \
-          ! -name '*.untrusted' \
-          -exec chown -h ${user name}:${user name} {} +
-        # Its key image, readable by it alone, whatever its key unit last did
-        # (2026-12-03: one still active from before kept group microvm, and
-        # the VMM could not open it).
-        k=${keyDir}/${name}.img
-        if [ -f "$k" ] && [ ! -L "$k" ]; then
-          chown root:${user name} "$k"; chmod 0440 "$k"
-        fi
-      '';
     };
 
     "microvm@${name}" = {
