@@ -20,6 +20,7 @@
     gateway = {
       tier = 0;
       index = 1;
+      vmmSandbox = true;
       autostart = true;
       sops = true; # derive an age key image; secrets/bastion/gateway.yaml
       description = "Reverse proxy for external access";
@@ -64,6 +65,7 @@
     webrtc = {
       tier = 1;
       index = 5;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       sops = true; # derive an age key image; secrets/bastion/webrtc.yaml
@@ -119,6 +121,7 @@
     immich = {
       tier = 3;
       index = 1;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/immich.yaml (ntfy token)
@@ -128,6 +131,7 @@
     nextcloud = {
       tier = 3;
       index = 2;
+      vmmSandbox = true;
       nfsClient = true;
       autostart = true;
       description = "Nextcloud";
