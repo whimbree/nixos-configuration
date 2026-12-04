@@ -30,7 +30,7 @@ in {
       esac
       [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no usable address: '$ip'"; exit 1; }
 
-      published=$(dig +short ${meta.publicName} A @1.1.1.1 | tail -n1)
+      published=$(dig +tls +short ${meta.publicName} A @1.1.1.1 | tail -n1)
       if [ "$published" = "$ip" ]; then
         echo "${meta.publicName} already points here"
         exit 0

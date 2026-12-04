@@ -9,7 +9,7 @@ let
   alerts = [{ type = "ntfy"; }];
   # Public DNS, not MagicDNS: on the tailnet, the sites' names resolve to
   # bastion (headscale extra_records), which isn't the visitors' path.
-  public = { client.dns-resolver = "tcp://1.1.1.1:53"; };
+  public = { client.dns-resolver = "tcp://127.0.0.53:53"; }; # resolved: Cloudflare over TLS
 
   https = group: name: url: conditions: public // {
     inherit name group url interval alerts conditions;
