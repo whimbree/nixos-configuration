@@ -1066,12 +1066,12 @@ in {
         ACTIVE=$(${import ../../lib/edge-active-relay.nix { inherit pkgs edge; }} /run/edge-failover)
         if [ "$ACTIVE" = standby ]; then RELAY=${edge.standby.hostname}; else RELAY=${edge.relay.hostname}; fi
         echo "Active relay: $ACTIVE ($RELAY)"
-        CURRENT_IP=$(${pkgs.dnsutils}/bin/dig +tls +short "$RELAY" A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]')
+        CURRENT_IP=$(${pkgs.dnsutils}/bin/dig +tls +tls-ca +tls-hostname=cloudflare-dns.com +short "$RELAY" A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]')
       '' else if edge.live then ''
         # edge.live: publish the relay, never the house (edge.nix). Its
         # address comes from its name; if that fails, the IP check below
         # fails the run and nothing is published.
-        CURRENT_IP=$(${pkgs.dnsutils}/bin/dig +tls +short ${edge.relay.hostname} A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]')
+        CURRENT_IP=$(${pkgs.dnsutils}/bin/dig +tls +tls-ca +tls-hostname=cloudflare-dns.com +short ${edge.relay.hostname} A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]')
       '' else ''
         CURRENT_IP=$(get_public_ip)
       ''}
@@ -1096,7 +1096,7 @@ in {
             fqdn="$record.$domain"
           fi
 
-          dns_ip=$(${pkgs.dnsutils}/bin/dig +tls +short "$fqdn" A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1)
+          dns_ip=$(${pkgs.dnsutils}/bin/dig +tls +tls-ca +tls-hostname=cloudflare-dns.com +short "$fqdn" A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1)
           if [[ "$dns_ip" == "$CURRENT_IP" ]]; then
             echo "$label already correct"
             continue

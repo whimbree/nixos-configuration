@@ -14,7 +14,7 @@ let
   # points at (the gateway's DDNS switches it), so read the published record.
   relayName = if edge.standby.enable then builtins.head edge.domains else edge.relay.hostname;
   publicIpLookup = if edge.live
-    then "${pkgs.dnsutils}/bin/dig +tls +short ${relayName} A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]'"
+    then "${pkgs.dnsutils}/bin/dig +tls +tls-ca +tls-hostname=cloudflare-dns.com +short ${relayName} A @1.1.1.1 2>/dev/null | ${pkgs.coreutils}/bin/tail -n1 | ${pkgs.coreutils}/bin/tr -d '[:space:]'"
     else "${pkgs.dnsutils}/bin/dig +short myip.opendns.com @resolver1.opendns.com 2>/dev/null | ${pkgs.coreutils}/bin/tr -d '[:space:]'";
 in {
   microvm = {
