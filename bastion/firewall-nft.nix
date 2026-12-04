@@ -25,7 +25,7 @@ let
 
   # Tightening (step 5b): false = rules that would block only log
   # ("fw-tighten:" in journalctl -k) and let through; true = they block.
-  enforce = false;
+  enforce = true;
   # What a tightened rule does with a new connection it doesn't allow.
   tighten = what: ''
     ct state new limit rate 10/minute log prefix "fw-tighten: ${what}: "

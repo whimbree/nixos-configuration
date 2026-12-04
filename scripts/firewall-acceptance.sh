@@ -106,6 +106,10 @@ expect "blog -> bastion nfs (not an NFS client)" NO "$(vm $BLOG tcp $HOST_END 20
 expect "nextcloud -> bastion nfs (NFS client)" OK "$(vm $NEXTCLOUD tcp $HOST_END 2049)"
 expect "blog -> bastion ssh on its link" NO "$(vm $BLOG tcp $HOST_END 22)"
 expect "gateway -> blog http (proxied)" OK "$(vm $GATEWAY tcp $BLOG 80)"
+expect "gateway -> blog ssh (not a proxied backend)" NO "$(vm $GATEWAY tcp $BLOG 22)"
+expect "nextcloud -> gateway https (its internal names)" OK "$(vm $NEXTCLOUD tcp $GATEWAY 443)"
+expect "blog -> gateway https (no reason to)" NO "$(vm $BLOG tcp $GATEWAY 443)"
+expect "blog -> wheatley ssh through bastion (would pass as tag:bastion)" NO "$(vm $BLOG tcp $WHEATLEY 22)"
 ip=$(vm $BLOG "curl -s --max-time 10 https://api.ipify.org")
 [ "$ip" = "$RELAY_PUBLIC" ] && pass "blog's outbound traffic leaves through the relay" \
   || fail "blog's outbound address: '${ip:-none}', want $RELAY_PUBLIC"
