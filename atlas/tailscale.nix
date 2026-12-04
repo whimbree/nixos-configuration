@@ -8,11 +8,14 @@ in {
     # Used only while the node isn't logged in; afterwards the login lives
     # in /var/lib/tailscale (persisted) and the key may be deleted.
     authKeyFile = "/persist/etc/tailscale-authkey";
-    extraUpFlags = [ "--login-server=https://headscale.whimsical.cloud" ];
+    # --accept-dns=false: gatus and the DNS updater here must see the public
+    # answers, not the tailnet's extra records; nothing here uses MagicDNS.
+    # Stated for `tailscale up` too, which refuses to drop a non-default setting.
+    extraUpFlags = [ "--login-server=https://headscale.whimsical.cloud" "--accept-dns=false" ];
     # An exit node in Miami, like wheatley's. `tailscale set` runs at every
     # start, so this holds even after the first login. headscale must
     # approve the route once (docs/atlas.md).
-    extraSetFlags = [ "--advertise-exit-node" ];
+    extraSetFlags = [ "--advertise-exit-node" "--accept-dns=false" ];
     # IP forwarding and loose reverse-path filtering for an exit node.
     useRoutingFeatures = "server";
   };
