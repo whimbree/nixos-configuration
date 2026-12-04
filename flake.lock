@@ -280,11 +280,11 @@
         "spectrum": "spectrum"
       },
       "locked": {
-        "lastModified": 1796348117,
-        "narHash": "sha256-5Y/iuVIX4FneraMKkabOwDPrLT95f2P6hJCLSAPL7vI=",
+        "lastModified": 1796351223,
+        "narHash": "sha256-iOkBCiS197ZpsZWnLppONjesk3ybpOdwrLLG53NMtG4=",
         "owner": "whimbree",
         "repo": "microvm.nix",
-        "rev": "d2e1775117be48a0653caf63f1ce0b4773d9d1f4",
+        "rev": "23e13bb5ff0da749cfa6f6d54b5583ce704db435",
         "type": "github"
       },
       "original": {
