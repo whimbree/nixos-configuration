@@ -18,6 +18,7 @@
   networking.useDHCP = lib.mkDefault true;
   networking.firewall.enable = true;
   networking.enableIPv6 = false;
+  homelab.nftables.enable = true; # modules/nftables.nix
 
   # Hardware/ZFS health exporters, localhost-only, scraped by the agent.
   # No IPMI here: this chassis has no BMC.
