@@ -4,8 +4,8 @@
 # VMM can change). For every VM with vmmSandbox = true in the registry:
 #
 # - its own user and group, vm-<name>, with a fixed ID (3000 + 100 * tier +
-#   index), in kvm for /dev/kvm (nothing else). Until then every VMM ran as
-#   "microvm" and could open every VM's disks and sops key image.
+#   index); kvm (for /dev/kvm) only within its VM unit. Until then every VMM
+#   ran as "microvm" and could open every VM's disks and sops key image.
 # - its files are that user's alone: the VM directory's contents, its disk
 #   images (0600), its sops key image (root:vm-<name> 0440,
 #   modules/sops-vm-keys.nix).
@@ -40,26 +40,29 @@ let
 
   ip = "${pkgs.iproute2}/bin/ip";
 in {
-  # /dev/kvm for the VMMs alone. systemd's default is 0666 (any local process
-  # could reach KVM's kernel interface); here only kvm may open it, and kvm
-  # grants nothing else: the VMs' shared files (directories, key images, the
-  # ClickHouse zvol, the GPU's VFIO group) are group microvm. Members of kvm:
-  # the shared microvm user and each vm-<name>.
+  # /dev/kvm, and KVM's in-kernel virtio backends (vhost-net, vhost-vsock),
+  # for the VMMs alone. systemd makes them 0666 (any local process could reach
+  # that kernel interface); here only group kvm may open them, and no account
+  # is in kvm: the VM units get it as a supplementary group (below and the
+  # per-VM drop-ins), so not even `sudo -u vm-<name>` opens /dev/kvm outside
+  # its VM. kvm grants nothing else: the VMs' shared files (directories, key
+  # images, the ClickHouse zvol, the GPU's VFIO group) are group microvm.
+  # static_node: the same for the nodes created at boot before udev runs.
   services.udev.extraRules = ''
-    KERNEL=="kvm", GROUP="kvm", MODE="0660"
+    KERNEL=="kvm", GROUP="kvm", MODE="0660", OPTIONS+="static_node=kvm"
+    KERNEL=="vhost-net", GROUP="kvm", MODE="0660", OPTIONS+="static_node=vhost-net"
+    KERNEL=="vhost-vsock", GROUP="kvm", MODE="0660", OPTIONS+="static_node=vhost-vsock"
   '';
 
   users.users = lib.mkMerge [
     {
       # microvm.nix makes kvm its primary group.
       microvm.group = lib.mkForce "microvm";
-      microvm.extraGroups = [ "kvm" ];
     }
     (lib.mapAttrs' (name: vm: lib.nameValuePair (user name) {
       isSystemUser = true;
       uid = id vm;
       group = user name;
-      extraGroups = [ "kvm" ];
       description = "Firecracker VMM of ${name} (bastion/microvm-sandbox.nix)";
     }) sandboxed)
   ];
@@ -77,7 +80,9 @@ in {
         else { user = "microvm"; group = "microvm"; mode = "0600"; }; })
   ) vmLib.getAllVMs);
 
-  systemd.services = lib.mkMerge (lib.mapAttrsToList (name: vm: {
+  systemd.services = lib.mkMerge ([
+    { "microvm@".serviceConfig.SupplementaryGroups = [ "kvm" ]; }
+  ] ++ lib.mapAttrsToList (name: vm: {
     # The tap, created for this VM's user.
     # Drop-ins on microvm.nix's templates ("asDropin"): a plain definition of
     # an instance replaces its template outright (2026-12-03: microvm@blog had
