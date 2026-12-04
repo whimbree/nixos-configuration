@@ -27,6 +27,8 @@ in {
     # ever rewritten, other ports stay closed.
     interfaces.tailscale0.allowedTCPPorts = [ 22 ];
   };
+  # ...which only holds with tailscale's own accept-all chain unhooked.
+  homelab.tailscaleHostFirewall.enable = true;
 
   # SSH only over the tailnet; the provider's console is the way in if
   # Tailscale ever fails (bree's password is in profiles/users.nix).

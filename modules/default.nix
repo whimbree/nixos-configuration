@@ -9,6 +9,7 @@
   ./kexec-unlock.nix
   ./initrd-ssh-lockdown.nix
   ./tailscale-performance.nix
+  ./tailscale-host-firewall.nix
   ./protect-essentials.nix
   ./dns-guard.nix
 ]
