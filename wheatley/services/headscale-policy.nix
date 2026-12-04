@@ -26,11 +26,12 @@ let
 
   policy = {
     tagOwners = lib.genAttrs [ admin bastion relay vpnExit observability ] (_: [ "bree@" ]);
-    groups."group:guests" = [ "liz@" ];
+    # Users' untagged devices: bree's undeclared ones, liz's.
+    groups."group:guests" = [ "bree@" "liz@" ];
     acls = [
       (allow [ admin ] [ "*:*" internet ])
       # Public sites resolve to bastion over MagicDNS.
-      (allow [ "group:guests" "bree@" ] [ internet (on bastion "80,443") ])
+      (allow [ "group:guests" ] [ internet (on bastion "80,443") ])
       # Deploys and backup pulls.
       (allow [ bastion ] [ (on relay 22) (on admin 22) ])
       (allow [ bastion relay admin ] [ (on observability 4317) ])
