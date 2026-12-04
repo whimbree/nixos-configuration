@@ -194,9 +194,10 @@ inside() {
   nsenter --target "$pid" --mount --pid --root --wdns=/ \
     --setuid "$(id -u "vm-$SANDBOXED")" --setgid "$(id -g "vm-$SANDBOXED")" -- "$@"
 }
-ig=$(inside "$CAT" /proc/self/status 2>&1 | awk '$1 == "Uid:" {u=$2} $1 == "Groups:" {$1=""; g=$0} END {print u "|" g}')
+raw=$(inside "$CAT" /proc/self/status 2>&1)
+ig=$(awk '$1 == "Uid:" {u=$2} $1 == "Groups:" {$1=""; g=$0} END {print u "|" g}' <<<"$raw")
 if [ "${ig%%|*}" != "$(id -u "vm-$SANDBOXED")" ] || [ -n "${ig#*|}" ]; then
-  die "nsenter did not give the expected identity (uid|groups): $ig"
+  die "nsenter did not give the expected identity (uid|groups): $ig; output: ${raw:0:300}"
 fi
 if inside "$HEAD" -c1 -- "$KEYS/$SANDBOXED.img" >/dev/null 2>&1; then
   pass "MOUNT NS: $SANDBOXED reads its own key (control)"
