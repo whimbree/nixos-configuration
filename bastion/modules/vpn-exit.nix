@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, edge, ... }:
 # A Tailscale exit node whose exit traffic leaves through the VM's VPN
 # namespace (wg-ns, with the WireGuard tunnel wg0), while Tailscale's own
 # peer traffic doesn't: tailscaled runs in the VM's normal network.
@@ -111,7 +111,14 @@ in {
       wants = [ "network-online.target" "vpn-exit-link.service" ];
       wantedBy = [ "multi-user.target" ];
       path = [ pkgs.iproute2 pkgs.procps ];
-      environment.TS_NO_LOGS_NO_SUPPORT = "true";
+      environment = {
+        TS_NO_LOGS_NO_SUPPORT = "true";
+        # Devices at home can't reach this VM's own addresses, nor the house's
+        # public one from inside (the router doesn't hairpin): bastion forwards
+        # this port from the home network (bastion/firewall-nft.nix), and this
+        # advertises bastion's address for it.
+        TS_DEBUG_PRETENDPOINT = "${edge.routing.uplinkAddress}:${toString cfg.port}";
+      };
       serviceConfig = {
         Type = "simple";
         # Its DNS through the tunnel (dnsmasq in wg-ns), not resolved.

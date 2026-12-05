@@ -75,6 +75,13 @@ let
     (fwd "tcp" "7881" "webrtc" "7881" "LiveKit ICE over TCP")
     (fwd "udp" "52000-53999" "webrtc" null "LiveKit media")
   ];
+  # Tailscale to the VPN exit nodes, from home (bastion/modules/vpn-exit.nix):
+  # their own port, read from their configuration.
+  vpnExitForwards = lib.concatMap (n:
+    let c = self.nixosConfigurations.${n}.config.homelab;
+    in lib.optional (c.vpnExit.enable or false)
+      (fwd "udp" (toString c.vpnExit.port) n null "Tailscale to ${n}'s exit node"))
+    (lib.attrNames (lib.filterAttrs (_: v: lib.elem v.ip edge.egressExcept) vmLib.getAllVMs));
   target = f: "${f.ip}${lib.optionalString (f.to != null) ":${f.to}"}";
   portThere = f: if f.to != null then f.to else f.port;
   dnatRule = match: f: ''${match} ${f.proto} dport ${f.port} dnat to ${target f} comment "${f.what}"'';
@@ -129,7 +136,7 @@ in {
           type nat hook prerouting priority dstnat; policy accept;
           iifname "tailscale0" ip daddr ${tunnel.home.tailnetIp} tcp dport { 80, 443 } dnat to ${gateway.ip} comment "the sites, from the tailnet"
           ${lines (map (dnatRule "fib daddr type local") localForwards)}
-          ${lines (map (dnatRule ''iifname "${uplink}" ip saddr ${houseNet}'') houseForwards)}
+          ${lines (map (dnatRule ''iifname "${uplink}" ip saddr ${houseNet}'') (houseForwards ++ vpnExitForwards))}
         }
 
         chain nat-postrouting {
@@ -185,7 +192,7 @@ in {
         }
 
         chain from-house {
-          ${lines (map allowRule (localForwards ++ houseForwards))}
+          ${lines (map allowRule (localForwards ++ houseForwards ++ vpnExitForwards))}
         }
 
         chain from-vms {

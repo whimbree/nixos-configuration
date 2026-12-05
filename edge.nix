@@ -173,6 +173,7 @@ in
     mark = "0x2e"; # connection mark, low byte only (mask 0xff)
     homeMark = "0x2f"; # connections that came in through the house
     uplink = "enp1s0"; # bastion's internet-facing interface
+    uplinkAddress = "192.168.69.59"; # bastion on the home network (bastion/boot.nix)
   };
 
   # A second relay on atlas (atlas/meta.nix), for failover: its own
