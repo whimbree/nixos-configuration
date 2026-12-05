@@ -1,3 +1,4 @@
+    [ "$name" = bastion ] && expect "through bastion as exit node: no VM directly (blog:80)" NO "$(tcp $BLOG 80)"
 #!/usr/bin/env bash
 # Firewall acceptance tests: what each host and VM may and may not reach,
 # tested by behaviour, so the same checks hold across the move from iptables

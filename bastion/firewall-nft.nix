@@ -173,7 +173,9 @@ in {
         }
 
         chain from-tailnet {
-          accept comment "tailnet devices: the sites, the forwards, bastion as exit node"
+          ct status dnat accept comment "the sites and the forwards (rewritten in nat-prerouting)"
+          oifname "${uplink}" ip daddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 } accept comment "bastion as exit node: the internet, never the home network or the VMs"
+          ${tighten "from-tailnet"}
         }
 
         chain from-relay {

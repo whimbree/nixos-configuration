@@ -31,7 +31,10 @@ let
       WorkingDirectory = home;
       TimeoutStartSec = "2h";
     };
-    # --skip-checks: don't evaluate the whole flake's checks first.
+    # --skip-checks: don't evaluate the whole flake's checks first (a `nix
+    # flake check` over every configuration, nightly). It skips no signature
+    # or trust check: what gets deployed is trusted because it is main on
+    # GitHub (see the backlog: authenticated deploys).
     # Nix re-fetches the github: ref once its cached copy is over an hour
     # old (tarball-ttl), so each nightly run sees the current main.
     script = ''
