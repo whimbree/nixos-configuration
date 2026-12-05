@@ -1,5 +1,8 @@
 { config, pkgs, ... }: {
   # enable tailscale
+  # On the default port 41641. Every NixOS host behind the house address needs
+  # its own (megakill: 41642): the router drops a second host's packets to a
+  # peer the first already reaches from the same port (megakill/tailscale.nix).
   services.tailscale = { enable = true; };
 
   networking.firewall = {
