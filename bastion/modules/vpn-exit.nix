@@ -52,11 +52,14 @@ let
   # its DoT (and plain) resolver resolves itself (whoami: the VPN server's own
   # address) but drops DNSSEC (no DO, no signatures); its DoH front-end does
   # DNSSEC but forwards to Google/Cloudflare (whoami: their egress, from the
-  # VPN server's city, so no leak). Hence DoT for everything, DoH only for
-  # dohDomains (public names whose signatures a program checks itself).
+  # VPN server's city, so no leak). Hence DoT for everything; a separate
+  # DoH-only listener (dohListen) for a program that checks DNSSEC itself
+  # and asks only public questions (Monero): it needs signatures for the
+  # whole chain (root, TLD keys), which no domain list could route.
   # Unbound and dnscrypt-proxy were tried: no DoH upstream, and a 4 KiB
   # answer limit (Monero's blocklist TXT is 7 KiB), respectively.
-  dnsWg = pkgs.writeShellScript "dns-wg" ''
+  # Both stamps, pinned to the provider's resolver.
+  stamps = ''
     lp() { printf "\\x$(printf %02x ''${#1})%s" "$1"; }
     b64() { ${pkgs.coreutils}/bin/base64 -w0 | ${pkgs.coreutils}/bin/tr '+/' '-_' | ${pkgs.coreutils}/bin/tr -d '='; }
     # DoT stamp: 0x03, props (8 bytes LE), LP(addr), no hashes, LP(host).
@@ -65,10 +68,16 @@ let
     # DoH stamp: 0x02, props (1 = DNSSEC), LP(addr), no hashes, LP(host), LP(path).
     doh=$( { printf '\x02\x01\x00\x00\x00\x00\x00\x00\x00'; lp "${cfg.resolver}";
       printf '\x00'; lp "${cfg.resolverName}"; lp "/dns-query"; } | b64)
+  '';
+  dnsWg = pkgs.writeShellScript "dns-wg" ''
+    ${stamps}
     exec ${pkgs.dnsproxy}/bin/dnsproxy -l 127.0.0.1 -l ${ns} -p 53 \
-      -u "sdns://$dot" ${lib.optionalString (cfg.dohDomains != [ ])
-        ''-u "[/${lib.concatStringsSep "/" cfg.dohDomains}/]sdns://$doh"''} \
-      --cache --cache-min-ttl=300 --refuse-any
+      -u "sdns://$dot" --cache --cache-min-ttl=300 --refuse-any
+  '';
+  dnsWgDoh = pkgs.writeShellScript "dns-wg-doh" ''
+    ${stamps}
+    exec ${pkgs.dnsproxy}/bin/dnsproxy -l ${toString cfg.dohListen} -p 53 \
+      -u "sdns://$doh" --cache --refuse-any
   '';
 in {
   options.homelab.vpnExit = {
@@ -91,10 +100,11 @@ in {
       default = "dns.airservers.org";
       description = "The name its TLS certificate is checked against.";
     };
-    dohDomains = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      description = "Domains resolved over DoH instead of DoT (AirVPN: DNSSEC, but via Google/Cloudflare); public names only.";
+    dohListen = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "127.0.0.3";
+      description = "A second, DoH-only resolver in wg-ns on this address (AirVPN: DNSSEC, but via Google/Cloudflare): for programs that check signatures themselves and ask public questions only.";
     };
   };
 
@@ -164,6 +174,21 @@ in {
         Type = "simple";
         NetworkNamespacePath = "/var/run/netns/wg-ns";
         ExecStart = dnsWg;
+        Restart = "always";
+        RestartSec = "5s";
+      };
+    };
+
+    # The DoH-only resolver (dohListen), for one program; loopback only.
+    systemd.services.dns-wg-doh = lib.mkIf (cfg.dohListen != null) {
+      description = "DNS over HTTPS (DNSSEC) for a program in the VPN namespace";
+      after = [ "wg.service" ];
+      requires = [ "wg.service" ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "simple";
+        NetworkNamespacePath = "/var/run/netns/wg-ns";
+        ExecStart = dnsWgDoh;
         Restart = "always";
         RestartSec = "5s";
       };

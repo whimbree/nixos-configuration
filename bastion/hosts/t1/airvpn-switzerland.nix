@@ -294,13 +294,10 @@ in {
   homelab.vpnExit = {
     enable = true;
     port = 41645;
-    # Monero checks these signatures itself (DNSSEC), which AirVPN only
-    # delivers over DoH; public names, the same for every Monero node.
-    dohDomains = [
-      "moneropulse.org" "moneropulse.net" "moneropulse.co" "moneropulse.se"
-      "moneropulse.fr" "moneropulse.de" "moneropulse.no" "moneropulse.ch"
-      "moneroseeds.se" "moneroseeds.ae.org" "moneroseeds.ch" "moneroseeds.li"
-    ];
+    # Monero checks DNSSEC itself (its blocklist, checkpoints, seeds), which
+    # AirVPN only delivers over DoH: monerod gets its own DoH-only resolver.
+    # It asks public questions only, the same for every Monero node.
+    dohListen = "127.0.0.3";
   };
 
   systemd.services.wg-ns-mss-clamp = {
@@ -480,14 +477,15 @@ in {
 
   systemd.services.monero.bindsTo = [ "netns@wg.service" ];
   systemd.services.monero.requires = [ "network-online.target" "wg.service" ];
-  systemd.services.monero.after = [ "netns@wg.service" "wg.service" "dns-wg.service" ];
+  systemd.services.monero.after = [ "netns@wg.service" "wg.service" "dns-wg-doh.service" ];
   systemd.services.monero.serviceConfig.NetworkNamespacePath =
     "/var/run/netns/wg-ns";
   systemd.services.monero.serviceConfig.Restart = lib.mkForce "always";
   systemd.services.monero.serviceConfig.RestartSec = lib.mkForce 5;
   # Its own DNS (checkpoints, the blocklist, seeds; DNSSEC-checked by monerod)
-  # through dns-wg, not to its built-in public resolvers in plain DNS.
-  systemd.services.monero.environment.DNS_PUBLIC = "tcp://127.0.0.1";
+  # through dns-wg-doh (vpnExit.dohListen), not to its built-in public
+  # resolvers in plain DNS.
+  systemd.services.monero.environment.DNS_PUBLIC = "tcp://127.0.0.3";
   services.monero = {
     enable = true;
     dataDir = "/var/lib/monero";
