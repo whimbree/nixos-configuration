@@ -522,9 +522,17 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
     };
+    # aardvark-dns (the network's DNS at its gateway) would otherwise ask
+    # resolved's upstream servers itself, in plain DNS (dns-guard). With
+    # resolved's local stub as its upstream, names go out over TLS.
     script = ''
-      ${pkgs.podman}/bin/podman network exists clickstack || \
-        ${pkgs.podman}/bin/podman network create clickstack
+      podman=${pkgs.podman}/bin/podman
+      $podman network exists clickstack || \
+        $podman network create --dns 127.0.0.53 clickstack
+      case "$($podman network inspect clickstack --format '{{.NetworkDNSServers}}')" in
+        *127.0.0.53*) ;;
+        *) $podman network update clickstack --dns-add 127.0.0.53 ;;
+      esac
     '';
   };
 

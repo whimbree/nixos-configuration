@@ -8,7 +8,8 @@
 # HTTPS is ordinary HTTPS, encrypted anyway.
 #
 # mode "log" lets it through and logs it ("dns-guard:" in journalctl -k);
-# "enforce" refuses it as well. Hosts start in "log" until their log is clean.
+# "enforce" (the default since 2026-12-05, once every log was clean) refuses
+# it as well; "log" is for a host whose log isn't clean yet.
 # It covers the host's own traffic (OUTPUT) and what it forwards (FORWARD:
 # containers, VMs, relayed traffic).
 let
@@ -29,7 +30,7 @@ in {
   options.homelab.dnsGuard = {
     mode = lib.mkOption {
       type = lib.types.enum [ "off" "log" "enforce" ];
-      default = "log";
+      default = "enforce";
       description = "off, log plain DNS, or refuse and log it.";
     };
     allowPlain = lib.mkOption {

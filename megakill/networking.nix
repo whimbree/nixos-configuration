@@ -21,5 +21,4 @@
 
   # Enforced, not assumed (modules/dns-guard.nix): verified 2026-12-01 with
   # tcpdump, no port 53 or 853 left megakill even for uncached names.
-  homelab.dnsGuard.mode = "enforce";
 }
