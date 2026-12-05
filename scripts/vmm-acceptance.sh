@@ -23,7 +23,7 @@ set -uo pipefail
 # grep (to /dev/null) reads to the end.
 
 SANDBOXED=${SANDBOXED:-blog}    # a VM with vmmSandbox = true (SANDBOXED=<vm> to test another)
-LEGACY=${LEGACY:-observability} # a VM still on the shared microvm user (cloud-hypervisor)
+LEGACY=${LEGACY:-jellyfin} # a VM still on the shared microvm user (QEMU)
 STATE=/var/lib/microvms
 KEYS=/persist/etc/sops/vm-keys
 STORE_RE='^/nix/store/[0-9a-z]{32}-[^/]+$'
@@ -85,6 +85,9 @@ for u in bree nobody microvm "vm-$SANDBOXED" wheatley-deploy; do
 done
 
 if [ "${1:-}" = --restart ]; then
+  # The legacy VM is Jellyfin: restarting it interrupts its users.
+  [ "$LEGACY" != jellyfin ] || [ "${RESTART_JELLYFIN:-}" = yes ] \
+    || die "--restart would restart jellyfin (users!): set RESTART_JELLYFIN=yes, or LEGACY=<another legacy VM>"
   echo "== restarting $SANDBOXED and $LEGACY"
   t0=$(date +%s)
   systemctl restart "microvm@$SANDBOXED" "microvm@$LEGACY" || die "restart failed"

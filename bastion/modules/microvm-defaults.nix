@@ -6,6 +6,7 @@ let
   vmConfig = vmLib.getAllVMs.${vmName};
   observabilityEnabled = vmConfig.observability;
   firecracker = config.microvm.hypervisor == "firecracker";
+  crosvm = config.microvm.hypervisor == "crosvm";
 in {
   boot = {
     # Don't need GRUB in VMs
@@ -82,8 +83,9 @@ in {
 
     # Default resource allocation (can be overridden per VM)
     mem = lib.mkDefault 512;
-    # Firecracker has no memory hotplug: plain memory there.
-    hotplugMem = lib.mkDefault (if firecracker then 0 else 1024);
+    # Firecracker and crosvm have no memory hotplug: plain memory there
+    # (crosvm starts smaller with initialBalloonMem instead).
+    hotplugMem = lib.mkDefault (if firecracker || crosvm then 0 else 1024);
     vcpu = lib.mkDefault 2;
     # microvm.nix refuses its balloon option for Firecracker, so there the
     # balloon goes straight into Firecracker's config (below).

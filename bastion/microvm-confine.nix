@@ -131,7 +131,7 @@ in {
         # set-booted copies its target), no path in between.
         [ "$(readlink "$p")" = "$t" ] || fail "$1" "$f -> $(readlink "$p") is not a direct store link"
         # This VM's runner, by its derivation name.
-        [[ "$t" =~ ^/nix/store/[0-9a-z]{32}-microvm-(firecracker|cloud-hypervisor|qemu)-"$1"$ ]] \
+        [[ "$t" =~ ^/nix/store/[0-9a-z]{32}-microvm-(firecracker|crosvm|cloud-hypervisor|qemu)-"$1"$ ]] \
           || fail "$1" "$f -> $t is not $1's MicroVM runner"
         nix-store --check-validity "$t" 2>/dev/null || fail "$1" "$f -> $t is not a valid store path"
         [ -x "$t/bin/microvm-run" ] || fail "$1" "$f -> $t is not a MicroVM runner"

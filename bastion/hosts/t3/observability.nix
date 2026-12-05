@@ -20,18 +20,20 @@ in
   imports = [ ./observability-clickstack.nix ];
 
   microvm = {
-    # hotplugMem is additional capacity in microvm.nix. Keep it available for
-    # operator hotplug, but do not start with it already attached.
-    # 5 GiB: ClickHouse is capped at 3.5 (observability-clickstack.nix).
-    mem = 5120;
-    hotplugMem = 8192;
-    hotpluggedMem = 0;
+    # crosvm with its own jail (2026-12-05; was cloud-hypervisor): every
+    # device in its own process with its own namespaces and seccomp filter.
+    hypervisor = "crosvm";
+    # crosvm has no memory hotplug: 13 GiB of which 8 start in the balloon,
+    # so it boots with 5 GiB (ClickHouse is capped at 3.5,
+    # observability-clickstack.nix) and can be given up to 8 more by
+    # deflating the balloon, as hotplug did before.
+    mem = 13312;
+    initialBalloonMem = 8192;
     vcpu = 4;
     balloon = true;
     # No virtiofs (2026-11-29): the Nix store on a disk image, and the
     # backup target over NFS (bastion/vm-nfs.nix), below, so the VM's memory
-    # is unshared and freed guest memory goes back to the host. It stays on
-    # cloud-hypervisor for ClickHouse's zvol with direct I/O.
+    # is unshared and freed guest memory goes back to the host.
     shares = [ ];
     volumes = [
       {
