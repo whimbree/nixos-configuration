@@ -15,8 +15,8 @@
 # Kill switch, in both namespaces: what comes in from the tailnet may only be
 # forwarded into wg-ns, and in wg-ns only into wg0. Without the tunnel, exit
 # traffic goes nowhere: never out through the house. Tailscale's own DNS goes
-# through the tunnel as well (dns-wg: Unbound in wg-ns, DoT to the VPN
-# provider's resolver; also on 10.200.0.2).
+# through the tunnel as well (dns-wg: DoH to the VPN provider's resolver;
+# also on 10.200.0.2).
 let
   cfg = config.homelab.vpnExit;
   host = "10.200.0.1";
@@ -44,35 +44,22 @@ let
     nameserver ${ns}
   '';
 
-  # The VPN provider's resolver inside the tunnel (AirVPN: 10.128.0.1, DoT on
-  # 853 with a *.airservers.org certificate; tested 2026-12-05 for all three).
-  unboundConf = pkgs.writeText "unbound-wg-ns.conf" ''
-    server:
-      interface: 127.0.0.1
-      interface: ${ns}
-      ip-freebind: yes
-      port: 53
-      do-ip6: no
-      access-control: 0.0.0.0/0 refuse
-      access-control: 127.0.0.0/8 allow
-      access-control: ${host}/32 allow
-      username: ""
-      chroot: ""
-      directory: "/"
-      pidfile: ""
-      use-syslog: no
-      verbosity: 1
-      tls-cert-bundle: /etc/ssl/certs/ca-bundle.crt
-      cache-min-ttl: 300
-      prefetch: yes
-      hide-identity: yes
-      hide-version: yes
-      qname-minimisation: yes
-    forward-zone:
-      name: "."
-      forward-tls-upstream: yes
-      forward-first: no
-      forward-addr: ${cfg.resolver}@853#${cfg.resolverName}
+  # DNS in wg-ns: dnsproxy, upstream only DNS over HTTPS to the VPN provider's
+  # resolver inside the tunnel, pinned by a DNS stamp (address + the name its
+  # certificate is checked against; no lookup needed to start). AirVPN's
+  # resolver (10.128.0.1, *.airservers.org certificate) does DNSSEC only over
+  # DoH: its DoT and plain DNS drop DO and the signatures (tested 2026-12-05);
+  # Unbound and dnscrypt-proxy were tried: no DoH upstream, and a 4 KiB answer
+  # limit (Monero's blocklist TXT is 7 KiB), respectively.
+  dnsWg = pkgs.writeShellScript "dns-wg" ''
+    lp() { printf "\\x$(printf %02x ''${#1})%s" "$1"; }
+    # DoH stamp: 0x02, props (8 bytes LE, 1 = DNSSEC), LP(addr), no hashes,
+    # LP(host), LP(path).
+    stamp=$( { printf '\x02\x01\x00\x00\x00\x00\x00\x00\x00'; lp "${cfg.resolver}";
+      printf '\x00'; lp "${cfg.resolverName}"; lp "/dns-query"; } |
+      ${pkgs.coreutils}/bin/base64 -w0 | ${pkgs.coreutils}/bin/tr '+/' '-_' | ${pkgs.coreutils}/bin/tr -d '=')
+    exec ${pkgs.dnsproxy}/bin/dnsproxy -l 127.0.0.1 -l ${ns} -p 53 \
+      -u "sdns://$stamp" --cache --cache-min-ttl=300 --refuse-any
   '';
 in {
   options.homelab.vpnExit = {
@@ -88,7 +75,7 @@ in {
     resolver = lib.mkOption {
       type = lib.types.str;
       default = "10.128.0.1";
-      description = "The VPN provider's resolver inside the tunnel (DNS over TLS on 853).";
+      description = "The VPN provider's resolver inside the tunnel (DNS over HTTPS on 443, /dns-query).";
     };
     resolverName = lib.mkOption {
       type = lib.types.str;
@@ -141,15 +128,16 @@ in {
       '';
     };
 
-    # DNS in wg-ns: Unbound, only over DNS over TLS to the VPN provider's own
-    # resolver (inside the tunnel, certificate checked), never plain DNS out
-    # and no fallback; so the provider stays the only one who sees it. It
+    # DNS in wg-ns (dnsWg above): only DNS over HTTPS to the VPN provider's own
+    # resolver inside the tunnel, certificate checked, no fallback, DNSSEC
+    # passed through; so the provider stays the only one who sees it. It
     # answers the namespace's programs (127.0.0.1) and tailscaled (the veth).
     systemd.services.dns-wg = {
-      description = "DNS over TLS for the VPN namespace";
+      description = "DNS over HTTPS for the VPN namespace";
       after = [ "wg.service" "vpn-exit-link.service" ];
-      requires = [ "wg.service" ];
-      wants = [ "vpn-exit-link.service" ];
+      requires = [ "wg.service" "vpn-exit-link.service" ];
+      # Its listener on the veth goes with the link: restart with it.
+      partOf = [ "vpn-exit-link.service" ];
       wantedBy = [ "multi-user.target" ];
       preStart = ''
         mkdir -p /etc/netns/wg-ns
@@ -158,7 +146,7 @@ in {
       serviceConfig = {
         Type = "simple";
         NetworkNamespacePath = "/var/run/netns/wg-ns";
-        ExecStart = "${pkgs.unbound}/bin/unbound -d -p -c ${unboundConf}";
+        ExecStart = dnsWg;
         Restart = "always";
         RestartSec = "5s";
       };

@@ -471,11 +471,14 @@ in {
 
   systemd.services.monero.bindsTo = [ "netns@wg.service" ];
   systemd.services.monero.requires = [ "network-online.target" "wg.service" ];
-  systemd.services.monero.after = [ "netns@wg.service" "wg.service" ];
+  systemd.services.monero.after = [ "netns@wg.service" "wg.service" "dns-wg.service" ];
   systemd.services.monero.serviceConfig.NetworkNamespacePath =
     "/var/run/netns/wg-ns";
   systemd.services.monero.serviceConfig.Restart = lib.mkForce "always";
   systemd.services.monero.serviceConfig.RestartSec = lib.mkForce 5;
+  # Its own DNS (checkpoints, the blocklist, seeds; DNSSEC-checked by monerod)
+  # through dns-wg, not to its built-in public resolvers in plain DNS.
+  systemd.services.monero.environment.DNS_PUBLIC = "tcp://127.0.0.1";
   services.monero = {
     enable = true;
     dataDir = "/var/lib/monero";
