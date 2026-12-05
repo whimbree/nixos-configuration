@@ -22,6 +22,10 @@ in
 
   systemd.services.observability-zvol-permissions = {
     description = "Apply and verify observability zvol device permissions";
+    # Runs at every VM start (required, not lasting) and never on a switch:
+    # a lasting unit that a switch restarted took the VM down with it
+    # (Requires, 2026-12-05).
+    restartIfChanged = false;
     after = [
       "systemd-udevd.service"
       "zfs-import.target"
@@ -31,10 +35,7 @@ in
       pkgs.coreutils
       pkgs.systemd
     ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-    };
+    serviceConfig.Type = "oneshot";
     script = ''
       set -euo pipefail
       if [[ ! -b ${lib.escapeShellArg clickhouseDevice} ]]; then
