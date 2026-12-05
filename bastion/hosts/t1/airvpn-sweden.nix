@@ -362,7 +362,9 @@ in {
   systemd.services.sockd = {
     description = "microsocks SOCKS5 proxy";
     after = [ "wg.service" "dns-wg.service" ];
-    requires = [ "wg.service" "dns-wg.service" ];
+    requires = [ "wg.service" ];
+    # DNS is wanted, not required: a DNS restart mustn't take this down.
+    wants = [ "dns-wg.service" ];
     wantedBy = [ "multi-user.target" ];
 
     serviceConfig = {

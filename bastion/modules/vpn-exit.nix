@@ -135,10 +135,13 @@ in {
     systemd.services.dns-wg = {
       description = "DNS over HTTPS for the VPN namespace";
       after = [ "wg.service" "vpn-exit-link.service" ];
-      requires = [ "wg.service" "vpn-exit-link.service" ];
-      # Its listener on the veth goes with the link: restart with it.
+      requires = [ "wg.service" ];
+      wants = [ "vpn-exit-link.service" ];
+      # Its listener on the veth goes and comes with the link: stopped and
+      # restarted with it (partOf), started with it (wantedBy). What uses the
+      # namespace's DNS only wants dns-wg, so this never takes them down.
       partOf = [ "vpn-exit-link.service" ];
-      wantedBy = [ "multi-user.target" ];
+      wantedBy = [ "vpn-exit-link.service" "multi-user.target" ];
       preStart = ''
         mkdir -p /etc/netns/wg-ns
         echo "nameserver 127.0.0.1" > /etc/netns/wg-ns/resolv.conf
