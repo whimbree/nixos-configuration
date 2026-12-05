@@ -143,6 +143,10 @@ in {
         ip route replace throw ${tailnet} table ${table}
         ip route replace default via ${ns} dev veth-wg table ${table}
         ip route replace unreachable default metric 4000 table ${table}
+        # Without the link, tailscaled's DNS (to the veth address) goes nowhere
+        # rather than out by the default route.
+        # Same /30 as the link's own route, worse metric: only without the link.
+        ip route replace unreachable 10.200.0.0/30 metric 4000
       '';
       preStop = ''
         ip rule del priority 90 2>/dev/null || true

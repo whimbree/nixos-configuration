@@ -74,6 +74,9 @@ in {
           ${if cfg.mode == "enforce" then "reject" else "return"}
         }
         chain check {
+          # Only new connections: replies (e.g. bastion's NFS replies to a
+          # client port that happens to be 853 or 53) are not DNS.
+          ct state established,related return
           ${allowSet "ip" "plain4" (v4 cfg.allowPlain) "53"}
           ${allowSet "ip6" "plain6" (v6 cfg.allowPlain) "53"}
           meta l4proto { tcp, udp } th dport 53 jump refuse
