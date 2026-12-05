@@ -146,6 +146,11 @@ in
 
   services.tailscale.enable = true;
   services.tailscale.openFirewall = true;
+  # No tailnet DNS: nothing in this VM resolves tailnet names, and with it
+  # every lookup went through tailscale's resolver, which sent some (TCP)
+  # in plain DNS to the tailnet's global servers, past resolved's DNS over
+  # TLS (dns-guard rejected ~20/hour, 2026-12-05).
+  services.tailscale.extraSetFlags = [ "--accept-dns=false" ];
   networking.firewall = {
     # These ports apply on every interface, including tailscale0 — which is
     # all the tailnet needs (wheatley OTLP push, private HyperDX bootstrap).
@@ -191,7 +196,7 @@ in
               --auth-key=file:${config.sops.secrets."headscale-preauth-key".path} \
               --hostname=${vmConfig.hostname} \
               --login-server=https://headscale.whimsical.cloud \
-              --accept-dns=true; then
+              --accept-dns=false; then
               exit 0
             fi
             ;;
