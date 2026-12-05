@@ -172,6 +172,9 @@ if [ "$EXIT" = 1 ]; then
         sleep 3
         [ "$(pubip)" = "$want" ] && pass "airvpn-sweden exit back after the kill-switch test" \
           || fail "airvpn-sweden exit did not come back after the kill-switch test"
+        s=$(vm $SWEDEN "systemctl is-active sockd dns-wg | xargs")
+        [ "$s" = "active active" ] && pass "SOCKS and DNS survived the kill-switch test" \
+          || fail "after the kill-switch test: sockd/dns-wg: $s"
       fi
     fi
   done
