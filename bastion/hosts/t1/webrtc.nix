@@ -20,7 +20,8 @@ in {
   microvm = {
     # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
     hypervisor = "firecracker";
-    mem = 3072;
+    # Rightsized 2026-12-05: p95 x 1.25 + 0.25 GiB (zram covers p99, p99.9).
+    mem = 1536;
     vcpu = 2;
 
     # fluxer's config (livekit.yaml) over NFS, read-only, below.

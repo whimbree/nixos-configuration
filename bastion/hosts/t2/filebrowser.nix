@@ -123,7 +123,8 @@ in
     # Quantum is tiny; the additional Selkies desktop needs more breathing
     # room. On Firecracker since 2026-11-29 (microvm-defaults.nix).
     hypervisor = "firecracker";
-    mem = 2048;
+    # Rightsized 2026-12-05: p95 x 1.25 + 0.25 GiB (zram covers p99, p99.9).
+    mem = 1792;
     vcpu = 2;
 
     # The small configuration/database tree on a disk image
