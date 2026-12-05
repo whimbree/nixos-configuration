@@ -9,6 +9,8 @@ let
     vmIndex = vmConfig.index;
   };
 in {
+  imports = [ ../../modules/vpn-exit.nix ];
+
   microvm = {
     # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
     hypervisor = "firecracker";
@@ -292,7 +294,8 @@ in {
           --cache-size=10000 \
           --min-cache-ttl=300 \
           --max-cache-ttl=86400 \
-          --listen-address=127.0.0.1 \
+          --listen-address=127.0.0.1,10.200.0.2 \
+          --bind-dynamic \
           --port=53 \
           --no-resolv
       '';
@@ -300,43 +303,17 @@ in {
     };
   };
 
-  services.tailscale.enable = false;
-  systemd.services.tailscaled-wg = {
-    description = "Tailscale in WireGuard namespace";
-    bindsTo = [ "netns@wg.service" ];
-    after = [ "wg.service" "dnsmasq-wg.service" ];
-    requires = [ "wg.service" "dnsmasq-wg.service" ];
-    wantedBy = [ "multi-user.target" ];
-
-    serviceConfig = {
-      Type = "simple";
-      NetworkNamespacePath = "/var/run/netns/wg-ns";
-      PrivateMounts = true;
-
-      # Override the DNS config
-      BindReadOnlyPaths = [
-        # "/etc/netns/wg-ns/nsswitch.conf:/etc/nsswitch.conf"
-        "/etc/netns/wg-ns/resolv.conf:/etc/resolv.conf"
-        "/etc/netns/wg-ns/resolv.conf:/etc/static/resolv.conf"
-        "/etc/netns/wg-ns/resolv.conf:/run/systemd/resolve/stub-resolv.conf"
-      ];
-
-      # Block unwanted sockets
-      InaccessiblePaths = [ "/run/dbus/system_bus_socket" ];
-
-      ExecStart =
-        "${pkgs.tailscale}/bin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock";
-      Restart = "always";
-      RestartSec = "10s";
-    };
-
-    environment = { TS_NO_LOGS_NO_SUPPORT = "true"; };
+  # Exit node: tailscaled in the VM's normal network, exit traffic through
+  # wg-ns (bastion/modules/vpn-exit.nix), on its own port.
+  homelab.vpnExit = {
+    enable = true;
+    port = 41643;
   };
 
   systemd.services.wg-ns-mss-clamp = {
     description = "MSS clamping for nested tunnels";
-    after = [ "wg.service" "tailscaled-wg.service" ];
-    requires = [ "wg.service" "tailscaled-wg.service" ];
+    after = [ "wg.service" ];
+    requires = [ "wg.service" ];
     wantedBy = [ "multi-user.target" ];
 
     serviceConfig = {
