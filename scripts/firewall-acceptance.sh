@@ -1,4 +1,3 @@
-    [ "$name" = bastion ] && expect "through bastion as exit node: no VM directly (blog:80)" NO "$(tcp $BLOG 80)"
 #!/usr/bin/env bash
 # Firewall acceptance tests: what each host and VM may and may not reach,
 # tested by behaviour, so the same checks hold across the move from iptables
@@ -148,6 +147,7 @@ if [ "$EXIT" = 1 ]; then
     tailscale set --exit-node="$name"; sleep 6
     c=$(http https://example.org); ip=$(pubip)
     [ "$c" = 200 ] && [ "$ip" = "$want" ] && pass "exit node $name ($ip)" || fail "exit node $name: http $c, ip '$ip'"
+    [ "$name" = bastion ] && expect "through bastion as exit node: no VM directly (blog:80)" NO "$(tcp $BLOG 80)"
   done
   tailscale set --exit-node= --advertise-exit-node=true; sleep 2
   [ "$(pubip)" = "$home" ] && pass "megakill back on its own route" \
