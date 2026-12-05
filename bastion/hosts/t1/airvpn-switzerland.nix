@@ -294,6 +294,13 @@ in {
   homelab.vpnExit = {
     enable = true;
     port = 41645;
+    # Monero checks these signatures itself (DNSSEC), which AirVPN only
+    # delivers over DoH; public names, the same for every Monero node.
+    dohDomains = [
+      "moneropulse.org" "moneropulse.net" "moneropulse.co" "moneropulse.se"
+      "moneropulse.fr" "moneropulse.de" "moneropulse.no" "moneropulse.ch"
+      "moneroseeds.se" "moneroseeds.ae.org" "moneroseeds.ch" "moneroseeds.li"
+    ];
   };
 
   systemd.services.wg-ns-mss-clamp = {
