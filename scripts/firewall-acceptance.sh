@@ -82,8 +82,9 @@ for h in blog.bspwr.com nextcloud.bspwr.com git.bspwr.com headscale.whimsical.cl
   c=$(http --resolve "$h:443:$RELAY_PUBLIC" "https://$h/")
   case $c in 200|302) pass "$h via the relay ($c)";; *) fail "$h via the relay: $c";; esac
 done
-b=$(timeout 6 bash -c "exec 3<>/dev/tcp/$RELAY_PUBLIC/22; head -c 10 <&3" 2>/dev/null | tr -d '\r\n')
-[ "$b" = SSH-2.0-Go ] && pass "relay :22 is forgejo's git SSH" || fail "relay :22 answered '$b'"
+b=$(timeout 6 bash -c "exec 3<>/dev/tcp/$RELAY_PUBLIC/2222; head -c 10 <&3" 2>/dev/null | tr -d '\r\n')
+[ "$b" = SSH-2.0-Go ] && pass "relay :2222 is forgejo's git SSH" || fail "relay :2222 answered '$b'"
+expect "relay :22 closed (kept free for the honeypot)" NO "$(tcp $RELAY_PUBLIC 22)"
 c=$(http --resolve "blog.bspwr.com:443:$STANDBY_PUBLIC" https://blog.bspwr.com/)
 [ "$c" = 200 ] && pass "blog via the standby relay" || skip "standby relay not serving ($c)"
 

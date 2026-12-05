@@ -26,9 +26,9 @@ in
   #         STUN through the relay sees the client's real address, Monero
   #         RPC through the relay, tailnet names resolve to bastion. (forgejo's
   #         git SSH looked dead: its Go server waits for the client to speak
-  #         first, so banner probes saw nothing. It works; public port 22 is
-  #         now forwarded to it.) Found broken before the relay, still to
-  #         fix: coturn's TLS listener (5349) is down in the webrtc VM.
+  #         first, so banner probes saw nothing. It works, on port 2222.)
+  #         Found broken before the relay, still to fix: coturn's TLS
+  #         listener (5349) is down in the webrtc VM.
   #         How it was deployed:
   #         a. On wheatley, in /services/headscale/config/config.yaml (not in
   #            Nix): derp.server.stun_listen_addr: "0.0.0.0:3479" and
@@ -141,8 +141,9 @@ in
   forwards = let
     on = vm: proto: port: { inherit proto port; ip = (vmLib.getVM vm).ip; to = null; };
   in [
-    ((on "forgejo" "tcp" "22") // { to = "2222"; }) # git over SSH (git@git.bspwr.com)
-    (on "forgejo" "tcp" "2222") # the same, on forgejo's own port
+    # Public port 22 stays free (for the honeypot later): git over SSH is
+    # ssh://git@git.bspwr.com:2222.
+    (on "forgejo" "tcp" "2222") # git over SSH
     ((on "airvpn-switzerland" "tcp" "18089") // { to = "46279"; }) # Monero RPC
     (on "webrtc" "udp" "3478") # coturn STUN/TURN
     (on "webrtc" "tcp" "3478")
