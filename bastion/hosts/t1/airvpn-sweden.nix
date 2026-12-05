@@ -272,36 +272,7 @@ in {
     '';
   };
 
-  systemd.services.dnsmasq-wg = {
-    description = "Dnsmasq for WireGuard namespace";
-    after = [ "wg.service" ];
-    requires = [ "wg.service" ];
-    wantedBy = [ "multi-user.target" ];
-
-    preStart = ''
-      ${pkgs.coreutils}/bin/mkdir -p /etc/netns/wg-ns
-      echo "nameserver 127.0.0.1" > /etc/netns/wg-ns/resolv.conf
-    '';
-
-    serviceConfig = {
-      Type = "simple"; # Changed from forking since we use --no-daemon
-      NetworkNamespacePath = "/var/run/netns/wg-ns";
-      ExecStart = ''
-        ${pkgs.dnsmasq}/bin/dnsmasq \
-          --no-daemon \
-          --pid-file=/run/dnsmasq-wg.pid \
-          --server=10.128.0.1 \
-          --cache-size=10000 \
-          --min-cache-ttl=300 \
-          --max-cache-ttl=86400 \
-          --listen-address=127.0.0.1,10.200.0.2 \
-          --bind-dynamic \
-          --port=53 \
-          --no-resolv
-      '';
-      Restart = "always";
-    };
-  };
+  # DNS in wg-ns: dns-wg (bastion/modules/vpn-exit.nix), DNS over TLS.
 
   # Exit node: tailscaled in the VM's normal network, exit traffic through
   # wg-ns (bastion/modules/vpn-exit.nix), on its own port.
@@ -390,8 +361,8 @@ in {
 
   systemd.services.sockd = {
     description = "microsocks SOCKS5 proxy";
-    after = [ "wg.service" "dnsmasq-wg.service" ];
-    requires = [ "wg.service" "dnsmasq-wg.service" ];
+    after = [ "wg.service" "dns-wg.service" ];
+    requires = [ "wg.service" "dns-wg.service" ];
     wantedBy = [ "multi-user.target" ];
 
     serviceConfig = {

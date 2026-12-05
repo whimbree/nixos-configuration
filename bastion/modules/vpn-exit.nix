@@ -15,7 +15,8 @@
 # Kill switch, in both namespaces: what comes in from the tailnet may only be
 # forwarded into wg-ns, and in wg-ns only into wg0. Without the tunnel, exit
 # traffic goes nowhere: never out through the house. Tailscale's own DNS goes
-# through the tunnel as well (dnsmasq in wg-ns, also on 10.200.0.2).
+# through the tunnel as well (dns-wg: Unbound in wg-ns, DoT to the VPN
+# provider's resolver; also on 10.200.0.2).
 let
   cfg = config.homelab.vpnExit;
   host = "10.200.0.1";
@@ -42,6 +43,37 @@ let
   resolv = pkgs.writeText "vpn-exit-resolv.conf" ''
     nameserver ${ns}
   '';
+
+  # The VPN provider's resolver inside the tunnel (AirVPN: 10.128.0.1, DoT on
+  # 853 with a *.airservers.org certificate; tested 2026-12-05 for all three).
+  unboundConf = pkgs.writeText "unbound-wg-ns.conf" ''
+    server:
+      interface: 127.0.0.1
+      interface: ${ns}
+      ip-freebind: yes
+      port: 53
+      do-ip6: no
+      access-control: 0.0.0.0/0 refuse
+      access-control: 127.0.0.0/8 allow
+      access-control: ${host}/32 allow
+      username: ""
+      chroot: ""
+      directory: "/"
+      pidfile: ""
+      use-syslog: no
+      verbosity: 1
+      tls-cert-bundle: /etc/ssl/certs/ca-bundle.crt
+      cache-min-ttl: 300
+      prefetch: yes
+      hide-identity: yes
+      hide-version: yes
+      qname-minimisation: yes
+    forward-zone:
+      name: "."
+      forward-tls-upstream: yes
+      forward-first: no
+      forward-addr: ${cfg.resolver}@853#${cfg.resolverName}
+  '';
 in {
   options.homelab.vpnExit = {
     enable = lib.mkEnableOption "a Tailscale exit node through the VPN namespace";
@@ -52,6 +84,16 @@ in {
         house address, and the router drops a second host's packets to a
         peer another already reaches from the same port (megakill/tailscale.nix).
       '';
+    };
+    resolver = lib.mkOption {
+      type = lib.types.str;
+      default = "10.128.0.1";
+      description = "The VPN provider's resolver inside the tunnel (DNS over TLS on 853).";
+    };
+    resolverName = lib.mkOption {
+      type = lib.types.str;
+      default = "dns.airservers.org";
+      description = "The name its TLS certificate is checked against.";
     };
   };
 
@@ -64,7 +106,7 @@ in {
       bindsTo = [ "wg.service" ];
       partOf = [ "wg.service" ];
       wantedBy = [ "wg.service" "multi-user.target" ];
-      before = [ "dnsmasq-wg.service" "tailscaled-exit.service" ];
+      before = [ "dns-wg.service" "tailscaled-exit.service" ];
       path = [ pkgs.iproute2 pkgs.nftables pkgs.procps ];
       serviceConfig = {
         Type = "oneshot";
@@ -80,6 +122,8 @@ in {
         ip -n wg-ns route replace ${tailnet} via ${host} dev veth-ns
         ip netns exec wg-ns sysctl -qw net.ipv4.ip_forward=1
         ip netns exec wg-ns nft -f ${nsRules}
+        # UDP GRO for forwarded traffic into the tunnel (throughput).
+        ip netns exec wg-ns ${pkgs.ethtool}/bin/ethtool -K wg0 rx-udp-gro-forwarding on rx-gro-list off 2>/dev/null || true
 
         # From the tailnet: into wg-ns. Tailnet addresses go on to
         # tailscale's own table; without the link, unreachable.
@@ -97,17 +141,33 @@ in {
       '';
     };
 
-    # dnsmasq in wg-ns also answers on the veth, for tailscaled; rebinding
-    # when the link comes back.
-    systemd.services.dnsmasq-wg = {
-      after = [ "vpn-exit-link.service" ];
+    # DNS in wg-ns: Unbound, only over DNS over TLS to the VPN provider's own
+    # resolver (inside the tunnel, certificate checked), never plain DNS out
+    # and no fallback; so the provider stays the only one who sees it. It
+    # answers the namespace's programs (127.0.0.1) and tailscaled (the veth).
+    systemd.services.dns-wg = {
+      description = "DNS over TLS for the VPN namespace";
+      after = [ "wg.service" "vpn-exit-link.service" ];
+      requires = [ "wg.service" ];
       wants = [ "vpn-exit-link.service" ];
+      wantedBy = [ "multi-user.target" ];
+      preStart = ''
+        mkdir -p /etc/netns/wg-ns
+        echo "nameserver 127.0.0.1" > /etc/netns/wg-ns/resolv.conf
+      '';
+      serviceConfig = {
+        Type = "simple";
+        NetworkNamespacePath = "/var/run/netns/wg-ns";
+        ExecStart = "${pkgs.unbound}/bin/unbound -d -p -c ${unboundConf}";
+        Restart = "always";
+        RestartSec = "5s";
+      };
     };
 
     services.tailscale.enable = false;
     systemd.services.tailscaled-exit = {
       description = "Tailscale exit node, exit traffic through the VPN namespace";
-      after = [ "network-online.target" "vpn-exit-link.service" "dnsmasq-wg.service" ];
+      after = [ "network-online.target" "vpn-exit-link.service" "dns-wg.service" ];
       wants = [ "network-online.target" "vpn-exit-link.service" ];
       wantedBy = [ "multi-user.target" ];
       path = [ pkgs.iproute2 pkgs.procps ];
@@ -121,7 +181,7 @@ in {
       };
       serviceConfig = {
         Type = "simple";
-        # Its DNS through the tunnel (dnsmasq in wg-ns), not resolved.
+        # Its DNS through the tunnel (dns-wg in wg-ns), not resolved.
         BindReadOnlyPaths = [
           "${resolv}:/etc/resolv.conf"
           "${resolv}:/etc/static/resolv.conf"
@@ -164,7 +224,7 @@ in {
     };
 
     homelab.dnsGuard = {
-      # tailscaled's DNS: dnsmasq in wg-ns, through the tunnel.
+      # tailscaled's DNS: dns-wg in wg-ns, through the tunnel.
       allowPlain = [ "127.0.0.0/8" "::1" ns ];
       # The phones' own traffic, on its way into the tunnel.
       forwardExempt = [ "tailscale0" ];

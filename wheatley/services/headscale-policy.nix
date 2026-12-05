@@ -17,6 +17,7 @@ let
     atlas = [ relay ];
     airvpn-sweden = [ vpnExit ];
     airvpn-usa = [ vpnExit ];
+    airvpn-switzerland = [ vpnExit ];
     observability = [ observability ];
   };
 
