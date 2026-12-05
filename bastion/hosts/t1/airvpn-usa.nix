@@ -9,6 +9,8 @@ let
     vmIndex = vmConfig.index;
   };
 in {
+  imports = [ ../../modules/vpn-exit.nix ];
+
   microvm = {
     # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
     hypervisor = "firecracker";
@@ -213,121 +215,19 @@ in {
     '';
   };
 
-  systemd.services.dnsmasq-wg = {
-    description = "Dnsmasq for WireGuard namespace";
-    after = [ "wg.service" ];
-    requires = [ "wg.service" ];
-    wantedBy = [ "multi-user.target" ];
+  # DNS in wg-ns: dns-wg (bastion/modules/vpn-exit.nix), DNS over TLS.
 
-    preStart = ''
-      ${pkgs.coreutils}/bin/mkdir -p /etc/netns/wg-ns
-
-      # Create namespace-specific nsswitch.conf to bypass systemd-resolved
-      cat > /etc/netns/wg-ns/nsswitch.conf <<-'EOF'
-        hosts: files dns
-        networks: files
-        services: files
-        protocols: files
-      EOF
-
-      # Create namespace-specific resolv.conf
-      echo "nameserver 127.0.0.1" > /etc/netns/wg-ns/resolv.conf
-    '';
-
-    serviceConfig = {
-      Type = "simple"; # Changed from forking since we use --no-daemon
-      NetworkNamespacePath = "/var/run/netns/wg-ns";
-      ExecStart = ''
-        ${pkgs.dnsmasq}/bin/dnsmasq \
-          --no-daemon \
-          --pid-file=/run/dnsmasq-wg.pid \
-          --server=10.128.0.1 \
-          --cache-size=10000 \
-          --min-cache-ttl=300 \
-          --max-cache-ttl=86400 \
-          --listen-address=127.0.0.1 \
-          --port=53 \
-          --no-resolv
-      '';
-      Restart = "always";
-    };
-  };
-
-  services.tailscale.enable = false;
-  systemd.services.tailscaled-wg = {
-    description = "Tailscale in WireGuard namespace";
-    bindsTo = [ "netns@wg.service" ];
-    after = [ "wg.service" "dnsmasq-wg.service" ];
-    requires = [ "wg.service" "dnsmasq-wg.service" ];
-    wantedBy = [ "multi-user.target" ];
-
-    serviceConfig = {
-      Type = "simple";
-      NetworkNamespacePath = "/var/run/netns/wg-ns";
-      PrivateMounts = true;
-
-      # Override the DNS config
-      BindReadOnlyPaths = [
-        "/etc/netns/wg-ns/nsswitch.conf:/etc/nsswitch.conf"
-        "/etc/netns/wg-ns/resolv.conf:/etc/resolv.conf"
-        "/etc/netns/wg-ns/resolv.conf:/etc/static/resolv.conf"
-        "/etc/netns/wg-ns/resolv.conf:/run/systemd/resolve/stub-resolv.conf"
-      ];
-
-      # Block unwanted sockets
-      InaccessiblePaths = [ "/run/dbus/system_bus_socket" ];
-
-      ExecStart =
-        "${pkgs.tailscale}/bin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock";
-      Restart = "always";
-      RestartSec = "10s";
-    };
-
-    environment = {
-      TS_NO_LOGS_NO_SUPPORT = "true";
-      TS_DEBUG_MTU = "1340";
-    };
-  };
-
-  systemd.services.tailscale-wg-configure = {
-    description = "Ensure Tailscale DNS is disabled";
-    after = [ "tailscaled-wg.service" ];
-    requires = [ "tailscaled-wg.service" ];
-    wantedBy = [ "multi-user.target" ];
-
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      NetworkNamespacePath = "/var/run/netns/wg-ns";
-    };
-
-    script = ''
-      # Enable IPv6 forwarding to stop Tailscale warning
-      # (even though IPv6 is disabled, Tailscale checks this)
-      ${pkgs.procps}/bin/sysctl -w net.ipv6.conf.all.forwarding=1 2>/dev/null || true
-
-      # Enable GRO forwarding on wg0 for performance
-      ${pkgs.ethtool}/bin/ethtool -K wg0 rx-udp-gro-forwarding on rx-gro-list off 2>/dev/null || true
-
-      # Wait for tailscaled to be ready
-      for i in {1..30}; do
-        ${pkgs.tailscale}/bin/tailscale status >/dev/null 2>&1 && break
-        sleep 1
-      done
-
-      # Configure Tailscale with accept-dns=false
-      ${pkgs.tailscale}/bin/tailscale up \
-        --login-server=https://headscale.whimsical.cloud \
-        --accept-dns=false \
-        --accept-routes=true \
-        --advertise-exit-node
-    '';
+  # Exit node: tailscaled in the VM's normal network, exit traffic through
+  # wg-ns (bastion/modules/vpn-exit.nix), on its own port.
+  homelab.vpnExit = {
+    enable = true;
+    port = 41644;
   };
 
   systemd.services.wg-ns-mss-clamp = {
     description = "MSS clamping for nested tunnels";
-    after = [ "wg.service" "tailscaled-wg.service" ];
-    requires = [ "wg.service" "tailscaled-wg.service" ];
+    after = [ "wg.service" ];
+    requires = [ "wg.service" ];
     wantedBy = [ "multi-user.target" ];
 
     serviceConfig = {
@@ -376,8 +276,8 @@ in {
 
   systemd.services.sockd = {
     description = "microsocks SOCKS5 proxy";
-    after = [ "wg.service" "dnsmasq-wg.service" ];
-    requires = [ "wg.service" "dnsmasq-wg.service" ];
+    after = [ "wg.service" "dns-wg.service" ];
+    requires = [ "wg.service" "dns-wg.service" ];
     wantedBy = [ "multi-user.target" ];
 
     serviceConfig = {
