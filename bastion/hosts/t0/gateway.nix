@@ -106,7 +106,8 @@ in {
     # with its Nix store on a disk image instead of the virtiofs share. Plain
     # memory, the 1.5 + 1.5 GiB it had with hotplug.
     hypervisor = "firecracker";
-    mem = 3072;
+    # Rightsized 2026-12-05: p95 x 1.25 + 0.25 GiB (zram covers p99, p99.9).
+    mem = 1792;
     shares = [ ];
     vcpu = 2;
   };

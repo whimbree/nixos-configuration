@@ -18,7 +18,8 @@ in {
   microvm = {
     # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
     hypervisor = "firecracker";
-    mem = 1536;
+    # Rightsized 2026-12-05: p95 x 1.25 + 0.25 GiB (zram covers p99, p99.9).
+    mem = 1024;
     vcpu = 2;
 
     # /services/webdav on a disk image (scripts/vm-to-images), built from the old

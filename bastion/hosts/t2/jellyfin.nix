@@ -17,7 +17,8 @@ let
 in {
   microvm = {
     # QEMU hangs if mem is exactly 2048 (microvm.nix issue #171).
-    mem = 8198;
+    # Rightsized 2026-12-05: p95 x 1.25 + 0.25 GiB (zram covers p99, p99.9).
+    mem = 7686; # 7.5 GiB, off the round number like before (issue #171)
     hotplugMem = 0;
     vcpu = 4;
 
