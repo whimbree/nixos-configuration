@@ -44,6 +44,11 @@ in {
       default = [ "1.1.1.1" "1.0.0.1" "2606:4700:4700::1111" "2606:4700:4700::1001" ];
       description = "Addresses DNS over TLS (853) may go to.";
     };
+    forwardExempt = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Interfaces whose forwarded traffic isn't checked: other devices' own traffic passing through, e.g. an exit node's into a VPN tunnel (nftables only).";
+    };
   };
 
   config = lib.mkIf (cfg.mode != "off" && config.networking.firewall.enable) (lib.mkMerge [{
@@ -77,7 +82,11 @@ in {
           meta l4proto { tcp, udp } th dport 853 jump refuse
         }
         chain output { type filter hook output priority filter; policy accept; jump check; }
-        chain forward { type filter hook forward priority filter; policy accept; jump check; }
+        chain forward {
+          type filter hook forward priority filter; policy accept;
+          ${lib.optionalString (cfg.forwardExempt != [ ]) "iifname { ${lib.concatMapStringsSep ", " (i: "\"${i}\"") cfg.forwardExempt} } return"}
+          jump check
+        }
       '';
     };
   }) (lib.mkIf (!nft) {
