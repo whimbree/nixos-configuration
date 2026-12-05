@@ -1,10 +1,17 @@
 { config, pkgs, ... }: {
   # enable tailscale
-  services.tailscale = { enable = true; };
+  services.tailscale = {
+    enable = true;
+    # Not the default 41641: bastion, behind the same house address, uses
+    # that, and the router dropped megakill's packets to a peer bastion
+    # already talks to from 41641 (wheatley: DERP only, ~20 Mbit/s as exit
+    # node; seen 2026-12-05 with tcpdump on wheatley).
+    port = 41642;
+  };
 
   networking.firewall = {
     # allow the Tailscale UDP port through the firewall
-    allowedUDPPorts = [ 41641 ];
+    allowedUDPPorts = [ config.services.tailscale.port ];
     # allow Tailscale exit nodes to work
     checkReversePath = "loose";
     # From the tailnet only SSH (bastion's backup pulls; KDE Connect, 1714-1764,
