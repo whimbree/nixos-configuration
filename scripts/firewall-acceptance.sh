@@ -8,20 +8,24 @@
 #   bash scripts/firewall-acceptance.sh --exit     # + each exit node (megakill
 #                                                  #   routes through it briefly)
 #   bash scripts/firewall-acceptance.sh --tables   # + nftables tables (sudo)
+#   bash scripts/firewall-acceptance.sh --killswitch # --exit + airvpn-sweden's
+#                                                  #   kill switch (its exit is
+#                                                  #   down ~20 s)
 #
 # PASS: as intended. FAIL: a boundary or a service is broken. ERROR: the test
 # itself could not decide. Exit status: 0 only without FAIL and ERROR.
 set -uo pipefail
 export LC_ALL=C
 
-EXIT=0 TABLES=0
-for a in "$@"; do case $a in --exit) EXIT=1;; --tables) TABLES=1;; *) echo "unknown: $a"; exit 2;; esac; done
+EXIT=0 TABLES=0 KILL=0
+for a in "$@"; do case $a in --exit) EXIT=1;; --killswitch) EXIT=1 KILL=1;; --tables) TABLES=1;; *) echo "unknown: $a"; exit 2;; esac; done
 
 # Addresses (tailnet; VMs on bastion's internal network; public).
 BASTION=100.64.0.4 WHEATLEY=100.64.0.3 ATLAS=100.64.0.12 MEGAKILL=100.64.0.10
 OBS_TS=100.64.0.7 SWEDEN_TS=100.64.0.1
 BASTION_LAN=192.168.69.59 RELAY_PUBLIC=199.195.253.35 STANDBY_PUBLIC=45.61.187.113
 GATEWAY=10.0.0.1 BLOG=10.0.1.3 FORGEJO=10.0.3.8 NEXTCLOUD=10.0.3.2 OBSERVABILITY=10.0.3.9
+SWEDEN=10.0.1.1
 HOST_END=10.0.0.0 # bastion's end of every VM link
 
 passes=0 fails=0 errors=0 skips=0
@@ -142,13 +146,34 @@ done
 if [ "$EXIT" = 1 ]; then
   echo "== 6. Exit nodes (megakill routes through each, briefly)"
   home=$(pubip)
+  # airvpn-sweden's VPN address, as its SOCKS proxy sees it.
+  sweden=$(pubip --socks5-hostname "$BASTION_LAN:5151")
   tailscale set --advertise-exit-node=false
-  for n in atlas:$STANDBY_PUBLIC wheatley:$RELAY_PUBLIC bastion:$home; do
+  for n in atlas:$STANDBY_PUBLIC wheatley:$RELAY_PUBLIC bastion:$home airvpn-sweden:$sweden; do
     name=${n%%:*} want=${n#*:}
     tailscale set --exit-node="$name"; sleep 6
     c=$(http https://example.org); ip=$(pubip)
-    [ "$c" = 200 ] && [ "$ip" = "$want" ] && pass "exit node $name ($ip)" || fail "exit node $name: http $c, ip '$ip'"
+    [ -n "$want" ] && [ "$c" = 200 ] && [ "$ip" = "$want" ] && pass "exit node $name ($ip)" || fail "exit node $name: http $c, ip '$ip', want '$want'"
     [ "$name" = bastion ] && expect "through bastion as exit node: no VM directly (blog:80)" NO "$(tcp $BLOG 80)"
+    if [ "$name" = airvpn-sweden ]; then
+      p=$(tailscale ping -c 3 airvpn-sweden 2>&1 | tail -1)
+      [[ "$p" == *"via 192.168.69.59:"* ]] && pass "airvpn-sweden direct from home (bastion's forward)" \
+        || fail "airvpn-sweden not direct from home: $p"
+      if [ "$KILL" = 1 ]; then
+        # Kill switch: without the link into wg-ns, or without the tunnel,
+        # exit traffic must go nowhere, above all not out through the house.
+        vm $SWEDEN 'sudo -n systemctl stop vpn-exit-link' >/dev/null
+        ip=$(pubip); [ -z "$ip" ] && pass "kill switch: no link into wg-ns, no way out" \
+          || fail "kill switch: without the link, traffic left as $ip"
+        vm $SWEDEN 'sudo -n systemctl start vpn-exit-link; sudo -n ip -n wg-ns link set wg0 down' >/dev/null
+        ip=$(pubip); [ -z "$ip" ] && pass "kill switch: tunnel down, no way out" \
+          || fail "kill switch: with the tunnel down, traffic left as $ip"
+        vm $SWEDEN 'sudo -n ip -n wg-ns link set wg0 up; sudo -n ip -n wg-ns route replace default dev wg0' >/dev/null
+        sleep 3
+        [ "$(pubip)" = "$want" ] && pass "airvpn-sweden exit back after the kill-switch test" \
+          || fail "airvpn-sweden exit did not come back after the kill-switch test"
+      fi
+    fi
   done
   tailscale set --exit-node= --advertise-exit-node=true; sleep 2
   [ "$(pubip)" = "$home" ] && pass "megakill back on its own route" \
