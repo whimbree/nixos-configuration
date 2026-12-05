@@ -213,7 +213,10 @@ in {
         SystemCallArchitectures = "native";
 
         # A VMM talks to its tap and its Unix sockets, never to the network.
-        RestrictAddressFamilies = [ "AF_UNIX" ];
+        # crosvm also opens an IP socket, only to ask the tap's MTU (ioctl;
+        # 2026-12-05: "failed to get tap interface MTU", os error 97);
+        # IPAddressDeny below still lets nothing through it.
+        RestrictAddressFamilies = [ "AF_UNIX" ] ++ lib.optional (crosvm name) "AF_INET";
         IPAddressDeny = "any";
       };
     };
