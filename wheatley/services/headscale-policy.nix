@@ -59,7 +59,12 @@ in {
     script = ''
       set -euo pipefail
       nodes=$(${hs} nodes list -o json)
-      # Declared nodes get their tags; undeclared untagged ones are reported.
+      # Declared nodes get exactly their tags; undeclared untagged ones are
+      # reported. Tags nobody declared (set by hand, via Headplane or an API
+      # key) can't be taken off again in Headscale 0.29: such a node is
+      # expired instead (cut off until it logs in again, untagged) and the
+      # unit fails, which sends an ntfy alert.
+      rogue=0
       ${jq} -r --slurpfile want ${wanted} '
         .[] | select(.user.name == "bree" or ((.tags // []) | length) > 0)
         | (.given_name) as $n
@@ -67,7 +72,9 @@ in {
             (if ((.tags // []) | sort) != ($want[0][$n] | sort)
              then "tag \(.id) \($want[0][$n] | join(",")) \($n)" else empty end)
           elif ((.tags // []) | length) == 0 then "undeclared \(.id) - \($n)"
-          else empty end' <<<"$nodes" |
+          elif (((.expiry.seconds // 0) | tonumber) as $e | $e > 0 and $e <= now)
+            then "expired \(.id) \(.tags | join(",")) \($n)"
+          else "rogue \(.id) \(.tags | join(",")) \($n)" end' <<<"$nodes" > /run/headscale-tags.todo
       while read -r op id tags name; do
         case $op in
           tag)
@@ -75,8 +82,16 @@ in {
             ${hs} nodes tag -i "$id" -t "$tags" ;;
           undeclared)
             echo "<4>$name ($id) is not declared in headscale-policy.nix: no tags: guest access only" ;;
+          rogue)
+            echo "<3>$name ($id) carries undeclared tags ($tags): expiring it"
+            ${hs} nodes expire -i "$id"
+            rogue=1 ;;
+          expired)
+            echo "<4>$name ($id) carries undeclared tags ($tags), already expired: delete it (headscale nodes delete -i $id)" ;;
         esac
-      done
+      done < /run/headscale-tags.todo
+      rm -f /run/headscale-tags.todo
+      exit $rogue
     '';
   };
   systemd.timers.headscale-tags = {
