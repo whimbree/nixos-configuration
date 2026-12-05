@@ -185,6 +185,7 @@
     observability = {
       tier = 3;
       index = 9;
+      vmmSandbox = true; # crosvm with its own jail (microvm-sandbox.nix)
       nfsClient = true;
       autostart = true;
       sops = true; # derived age key; secrets/bastion/observability.yaml

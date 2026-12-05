@@ -1,5 +1,5 @@
-{ lib, pkgs, ... }:
-# Each Firecracker VMM confined to its own VM (phases 2 and 3 of the VMM
+{ lib, pkgs, self, observability, ... }:
+# Each VMM confined to its own VM (phases 2 and 3 of the VMM
 # confinement; phase 1, microvm-confine.nix, keeps root from running what a
 # VMM can change). For every VM with vmmSandbox = true in the registry:
 #
@@ -17,11 +17,14 @@
 #   read-only, /dev/kvm and /dev/net/tun; no capabilities, no IP sockets, its
 #   own IPC and /tmp namespaces, other processes hidden in /proc (but the
 #   host's PID namespace: see PrivatePIDs below), no access to kernel
-#   tunables, modules, logs or the clock. Firecracker's own seccomp filter
-#   comes on top. scripts/vmm-acceptance.sh tests all of this.
+#   tunables, modules, logs or the clock. The VMM's own confinement comes on
+#   top: Firecracker's seccomp filter; crosvm's jail (each device in its
+#   own process with its own user, mount, PID, network and IPC namespaces
+#   and a seccomp filter), for which this unit allows exactly those
+#   namespaces (RestrictNamespaces) and binds its pivot root, /var/empty.
+#   scripts/vmm-acceptance.sh tests all of this.
 #
-# Firecracker only: cloud-hypervisor (observability) and QEMU (Jellyfin) are
-# separate steps.
+# Firecracker and crosvm (observability); QEMU (Jellyfin) is a separate step.
 let
   stateDir = "/var/lib/microvms";
   keyDir = "/persist/etc/sops/vm-keys";
@@ -40,6 +43,14 @@ let
   };
   images = name:
     [ "/services/${name}.img" ] ++ (extraImages.${name} or [ ]);
+
+  # Host block devices a VM uses directly (the ClickHouse zvol).
+  extraDevices = {
+    ${observability.vm.hostname} = [ observability.storage.clickhouseDevice ];
+  };
+  devices = name: extraDevices.${name} or [ ];
+  # crosvm, from the VM's own configuration: its jail needs namespaces.
+  crosvm = name: self.nixosConfigurations.${name}.config.microvm.hypervisor == "crosvm";
 
   ip = "${pkgs.iproute2}/bin/ip";
   # The user and group running a VM's VMM: its own where sandboxed.
@@ -68,7 +79,7 @@ in {
       isSystemUser = true;
       uid = id vm;
       group = user name;
-      description = "Firecracker VMM of ${name} (bastion/microvm-sandbox.nix)";
+      description = "VMM of ${name} (bastion/microvm-sandbox.nix)";
     }) sandboxed)
   ];
   users.groups = { microvm = { }; } // lib.mapAttrs' (name: vm:
@@ -164,16 +175,19 @@ in {
         # Only what this VM needs, on an otherwise empty root.
         TemporaryFileSystem = [ "/" ];
         MountAPIVFS = true;
-        BindReadOnlyPaths = [ "/nix/store" "-/persist/etc/sops/vm-keys/${name}.img" ];
+        BindReadOnlyPaths = [ "/nix/store" "-/persist/etc/sops/vm-keys/${name}.img" ]
+          # crosvm's jail pivots into it.
+          ++ lib.optional (crosvm name) "/var/empty";
         BindPaths = [ "${stateDir}/${name}" "-/microvms/${name}" "/dev/kvm" "/dev/net/tun" ]
-          ++ map (p: "-${p}") (images name);
+          ++ map (p: "-${p}") (images name) ++ devices name;
 
         PrivateDevices = true;
         # PrivateDevices mounts the host's /dev/pts: other sessions'
         # terminals (theirs, mode 0620). Firecracker uses none.
         InaccessiblePaths = [ "-/dev/pts" ];
         DevicePolicy = "closed";
-        DeviceAllow = [ "/dev/kvm rw" "/dev/net/tun rw" ];
+        DeviceAllow = [ "/dev/kvm rw" "/dev/net/tun rw" ]
+          ++ map (d: "${d} rw") (devices name);
         PrivateTmp = true;
         PrivateIPC = true;
         # No PrivatePIDs: Firecracker would be PID 1 of its namespace, where
@@ -191,7 +205,9 @@ in {
         CapabilityBoundingSet = "";
         AmbientCapabilities = "";
         RestrictSUIDSGID = true;
-        RestrictNamespaces = true;
+        # crosvm's jail: a user, mount, PID, network and IPC namespace per
+        # device process; nothing else (no cgroup, UTS, time).
+        RestrictNamespaces = if crosvm name then "user mnt pid net ipc" else true;
         RestrictRealtime = true;
         LockPersonality = true;
         SystemCallArchitectures = "native";

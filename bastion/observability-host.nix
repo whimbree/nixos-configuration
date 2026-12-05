@@ -8,13 +8,16 @@
 let
   inherit (observability.storage) clickhouseDevice clickhouseZvol;
   vmName = observability.vm.hostname;
+  vmLib = import ./lib/vm-lib.nix { inherit lib; };
+  # Whoever runs its VMM: its own user when sandboxed (microvm-sandbox.nix).
+  group = if vmLib.getAllVMs.${vmName}.vmmSandbox then "vm-${vmName}" else "microvm";
 in
 {
-  # microvm@.service runs as the unprivileged microvm user (group microvm). Grant that
-  # group access only to the operator-created ClickHouse zvol, not to the broad
-  # disk group or other host block devices.
+  # Its VMM's group (its own user when sandboxed) gets access to the
+  # operator-created ClickHouse zvol only, not to the broad disk group or
+  # other host block devices.
   services.udev.extraRules = lib.optionalString config.boot.zfs.enabled ''
-    ACTION=="add|change", KERNEL=="zd*", SUBSYSTEM=="block", PROGRAM=="${config.boot.zfs.package}/lib/udev/zvol_id $devnode", RESULT=="${clickhouseZvol}", OWNER="root", GROUP="microvm", MODE="0660"
+    ACTION=="add|change", KERNEL=="zd*", SUBSYSTEM=="block", PROGRAM=="${config.boot.zfs.package}/lib/udev/zvol_id $devnode", RESULT=="${clickhouseZvol}", OWNER="root", GROUP="${group}", MODE="0660"
   '';
 
   systemd.services.observability-zvol-permissions = {
@@ -45,7 +48,7 @@ in
         --settle
 
       permissions=$(stat -Lc '%G:%a' ${lib.escapeShellArg clickhouseDevice})
-      if [[ "$permissions" != "microvm:660" ]]; then
+      if [[ "$permissions" != "${group}:660" ]]; then
         echo "Unexpected observability zvol permissions: $permissions" >&2
         exit 1
       fi
