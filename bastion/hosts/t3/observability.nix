@@ -23,12 +23,10 @@ in
     # crosvm with its own jail (2026-12-05; was cloud-hypervisor): every
     # device in its own process with its own namespaces and seccomp filter.
     hypervisor = "crosvm";
-    # crosvm has no memory hotplug: 13 GiB of which 8 start in the balloon,
-    # so it boots with 5 GiB (ClickHouse is capped at 3.5,
-    # observability-clickstack.nix) and can be given up to 8 more by
-    # deflating the balloon, as hotplug did before.
-    mem = 13312;
-    initialBalloonMem = 8192;
+    # 6 GiB at most (user, 2026-12-05): ClickHouse is capped at 3.5
+    # (observability-clickstack.nix). Free page reporting (balloon) gives
+    # what the guest doesn't use back to the host.
+    mem = 6144;
     vcpu = 4;
     balloon = true;
     # No virtiofs (2026-11-29): the Nix store on a disk image, and the
