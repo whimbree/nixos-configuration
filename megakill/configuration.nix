@@ -4,6 +4,7 @@
     ./hardware-configuration.nix
     ./boot.nix
     ./zfs.nix
+    ./kernel.nix
     ./memory.nix
     ./persist.nix
     ./tailscale.nix
@@ -265,7 +266,6 @@
     dates = "04:00";
   };
 
-  nixpkgs.config.allowBroken = true;
   # bitwarden-desktop currently pulls in electron 39.x, flagged EOL/insecure upstream.
   nixpkgs.config.permittedInsecurePackages = [ "electron-39.8.10" ];
 
