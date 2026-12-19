@@ -3,14 +3,17 @@
 # X25519) identity, which an SSH host key can't provide. sops-nix creates it
 # at activation if it's missing (age-keygen makes post-quantum keys by
 # default), so a fresh host needs no manual step.
-# On /persist for the same reason as the SSH key: the root is rolled back on
-# every boot, and /persist is mounted in initrd, before sops runs.
+# On /persist: the root is rolled back on every boot, and /persist is
+# mounted in initrd, before sops runs. It's the host's only sops key: SSH host
+# keys (Ed25519, RSA) are classic and not used.
 let
   keyFile = "/persist/etc/sops/age.key";
 in
 {
   sops.age.keyFile = keyFile;
   sops.age.generateKey = true;
+  sops.age.sshKeyPaths = [ ];
+  sops.gnupg.sshKeyPaths = [ ];
 
   # Its recipient (the public key, for .sops.yaml), readable without root:
   #   cat /run/sops-age.pub

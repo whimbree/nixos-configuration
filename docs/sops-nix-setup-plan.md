@@ -1,5 +1,9 @@
 # sops-nix Setup Plan
 
+> Superseded for keys: every sops key is now a post-quantum age key, not an
+> SSH-derived one (see .sops.yaml and modules/sops-host-key.nix). The rest
+> records the original setup.
+
 Status: **proposal / not yet implemented**. This is a review document. No
 config files have been changed.
 

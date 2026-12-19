@@ -4,11 +4,9 @@
 Reads the base64 seed on stdin and prints either the age identity or, with
 --pub, the matching recipient.
 
-Derivation:  HKDF-SHA256(seed, info) -> 32 bytes -> Bech32-encoded identity:
-  default: info "sops-vm:<vmName>", an X25519 identity (AGE-SECRET-KEY-1...)
-  --pq:    info "sops-vm-pq:<vmName>", a post-quantum hybrid identity
-           (ML-KEM-768 + X25519, AGE-SECRET-KEY-PQ-1...; its 32 bytes are the
-           seed both keys are expanded from)
+Derivation:  HKDF-SHA256(seed, "sops-vm-pq:<vmName>") -> 32 bytes, Bech32-encoded
+as a post-quantum hybrid identity (ML-KEM-768 + X25519, AGE-SECRET-KEY-PQ-1...;
+its 32 bytes are the seed both keys are expanded from).
 The public key is computed by age-keygen -y on the derived identity, so we
 never hand-roll the curve or lattice math.
 
@@ -81,12 +79,10 @@ def _hkdf_sha256(ikm, info, length=32):
     return okm[:length]
 
 
-def derive_identity(seed, vm_name, pq=False):
-    info = (b"sops-vm-pq:" if pq else b"sops-vm:") + vm_name.encode()
-    key = _hkdf_sha256(seed, info, 32)
+def derive_identity(seed, vm_name):
+    key = _hkdf_sha256(seed, b"sops-vm-pq:" + vm_name.encode(), 32)
     data = _convertbits(list(key), 8, 5)
-    hrp = "age-secret-key-pq-" if pq else "age-secret-key-"
-    return _bech32_encode(hrp, data).upper()
+    return _bech32_encode("age-secret-key-pq-", data).upper()
 
 
 def identity_to_recipient(identity):
@@ -104,10 +100,9 @@ def identity_to_recipient(identity):
 
 def main(argv):
     pub = "--pub" in argv
-    pq = "--pq" in argv
     args = [a for a in argv if not a.startswith("--")]
     if len(args) != 1:
-        sys.stderr.write("usage: derive-age-key [--pub] [--pq] <vmName>  (seed b64 on stdin)\n")
+        sys.stderr.write("usage: derive-age-key [--pub] <vmName>  (seed b64 on stdin)\n")
         return 2
     vm_name = args[0]
     seed_b64 = sys.stdin.read().strip()
@@ -115,7 +110,7 @@ def main(argv):
         sys.stderr.write("error: empty seed on stdin\n")
         return 2
     seed = base64.b64decode(seed_b64)
-    identity = derive_identity(seed, vm_name, pq)
+    identity = derive_identity(seed, vm_name)
     print(identity_to_recipient(identity) if pub else identity)
     return 0
 

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Prepares what nixos-anywhere copies onto atlas at install
-# (docs/atlas.md): its SSH host key, which is also its sops identity, the
-# initrd's own SSH host key (for unlocking), a
-# machine-id, and the directories its bind mounts need. Run once, on
+# (docs/atlas.md): its SSH host key, its sops age key
+# (modules/sops-host-key.nix), the initrd's own SSH host key (for unlocking),
+# a machine-id, and the directories its bind mounts need. Run once, on
 # megakill; safe to rerun (keeps what exists).
 #
 #   scripts/atlas-prepare [dir]      # default ~/atlas-install
 #
-# Prints the host's age public key for .sops.yaml (&atlas). The
-# directory holds the host's private key until install: keep it private, and
-# delete it once atlas is installed.
+# Prints the host's age public key for .sops.yaml (&atlas); encrypt
+# secrets/atlas.yaml to it before installing. The directory holds the host's
+# private keys until install: keep it private, and delete it once atlas is
+# installed.
 set -euo pipefail
 
 dir=${1:-$HOME/atlas-install}
@@ -22,6 +23,15 @@ if [ ! -e "$key" ]; then
   mkdir -p "$(dirname "$key")"
   ssh-keygen -q -t ed25519 -N "" -C root@atlas -f "$key"
   echo "made the host key"
+fi
+
+agekey=$root/persist/etc/sops/age.key
+if [ ! -e "$agekey" ]; then
+  # Made here, not by sops-nix at first boot, so secrets can be encrypted to
+  # it before atlas exists.
+  mkdir -p "$(dirname "$agekey")"
+  nix shell nixpkgs#age -c age-keygen -o "$agekey" 2>/dev/null
+  echo "made the sops age key"
 fi
 
 ikey=$root/persist/etc/secrets/initrd/ssh_host_ed25519_key
@@ -46,4 +56,4 @@ chmod 644 "$root/persist/etc/machine-id" "$key.pub"
 
 echo "install files: $root"
 echo -n "age key for .sops.yaml (&atlas): "
-nix shell nixpkgs#ssh-to-age -c ssh-to-age <"$key.pub"
+nix shell nixpkgs#age -c age-keygen -y "$agekey"

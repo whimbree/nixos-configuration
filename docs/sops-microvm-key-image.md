@@ -14,10 +14,11 @@ For background on sops-nix, age, and the recipient model, see
 ```
 secrets/microvm-key-seed.yaml   (sops; recipients: admin + recovery + bastion)
         |
-        | derive unit decrypts it on demand, in memory, with bastion's ssh host
-        | key (ssh-to-age -private-key); no standing /run/secrets plaintext
+        | derive unit decrypts it on demand, in memory, with bastion's age key
+        | (/persist/etc/sops/age.key); no standing /run/secrets plaintext
         v
-derive-vm-key-<vm>.service  (HKDF-SHA256(seed, "sops-vm:<vm>") -> age identity)
+derive-vm-key-<vm>.service  (HKDF-SHA256(seed, "sops-vm-pq:<vm>") -> post-quantum
+                             age identity, AGE-SECRET-KEY-PQ-1...)
         |
         | builds /persist/etc/sops/vm-keys/<vm>.img (label sops-<vm>, root:kvm 0440)
         v
@@ -33,8 +34,8 @@ Key properties:
   deleted `<vm>.img` is rebuilt to the *same* identity on the next deploy, so
   secrets stay decryptable. Only the microvm key seed must be backed up.
 - **No standing seed plaintext**: the seed is never installed to `/run/secrets`.
-  Each `derive-vm-key-<vm>.service` decrypts it in memory (bastion's ssh host key,
-  converted to an age identity by `ssh-to-age -private-key`), uses it to build the
+  Each `derive-vm-key-<vm>.service` decrypts it in memory (with bastion's age
+  key, modules/sops-host-key.nix), uses it to build the
   image, and discards it. The plaintext only exists in that unit's process during
   the boot-time image build.
 - **Self-building**: bastion's `derive-vm-key-<vm>.service` runs before
@@ -65,25 +66,22 @@ the curve math isn't hand-rolled). The policy generator is
 As root on bastion (the seed's recipients include bastion so the host can derive
 keys without your admin key present):
 
-1. Add bastion as a recipient in [.sops.yaml](../.sops.yaml):
+1. Add bastion as a recipient in [.sops.yaml](../.sops.yaml): its age key's
+   public half, `cat /run/sops-age.pub` on bastion, as `&bastion`.
+
+2. Create the encrypted seed (32 random bytes, base64) on your workstation,
+   piped straight into sops so the plaintext never lands in a file or terminal:
 
 ```bash
-nix shell nixpkgs#ssh-to-age -c sh -c \
-  'ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub'   # -> age1...; replace &bastion
+cd /etc/nixos
+printf 'microvm-key-seed: %s\n' "$(head -c 32 /dev/urandom | base64 -w0)" \
+  | sops --encrypt --input-type yaml --output-type yaml \
+      --filename-override secrets/microvm-key-seed.yaml /dev/stdin \
+  > secrets/microvm-key-seed.yaml
 ```
 
-2. Create the encrypted seed (32 random bytes, base64), on your workstation:
-
-```bash
-cd /persist/etc/nixos
-SEED=$(head -c 32 /dev/urandom | base64)
-nix shell nixpkgs#sops -c sops secrets/microvm-key-seed.yaml
-# in the editor, add a single line:
-#   microvm-key-seed: "<paste $SEED>"
-```
-
-Back up `$SEED` offline (password manager). It is the root of trust for every
-VM key; `admin` and `recovery` can also decrypt `microvm-key-seed.yaml`.
+It is the root of trust for every VM key; `admin` and `recovery` can also
+decrypt `microvm-key-seed.yaml`, so they are its backup.
 
 ---
 
@@ -191,7 +189,7 @@ Back up `/persist/etc/sops/` (the built images) and, above all, the microvm key 
 ## Manual fallback (no microvm key seed)
 
 If you ever need a one-off random key not tied to the seed, the old manual flow
-still works: `age-keygen`, build a labeled ext4 image with `mke2fs -d` (or a loop
+still works: `age-keygen` (post-quantum by default), build a labeled ext4 image with `mke2fs -d` (or a loop
 mount), place it at `/persist/etc/sops/vm-keys/<vm>.img` as `root:kvm 0440`, and
 add the printed pubkey to `.sops.yaml`. But then deletion is unrecoverable except
 via the `admin`/`recovery` re-key path, which is why the derived model is
