@@ -106,14 +106,6 @@ creation_rules:
           - *recovery
           - *bastion
           - age1u5eqqltknq3lv5m3hvcu494pkg8pxqhpzcr83wwuk8yyxrfv035qcugzap
-  # forgejo-runner: derived key (sops-vm-pubkey forgejo-runner)
-  - path_regex: secrets/bastion/forgejo-runner\.yaml$
-    key_groups:
-      - age:
-          - *admin
-          - *recovery
-          - *bastion
-          - age17k3q9n34rqd8j5luqa74msltymjjenkj4sec8prqutuzmlf3lutshp3wuf
   # gateway: derived key (sops-vm-pubkey gateway)
   - path_regex: secrets/bastion/gateway\.yaml$
     key_groups:
@@ -130,14 +122,6 @@ creation_rules:
           - *recovery
           - *bastion
           - age19cs29w72jm3cnqjcqmcxtlq8yuq5q53e4zhxdflm2lh47zpl75eqadl25r
-  # liquidagent: derived key (sops-vm-pubkey liquidagent)
-  - path_regex: secrets/bastion/liquidagent\.yaml$
-    key_groups:
-      - age:
-          - *admin
-          - *recovery
-          - *bastion
-          - age1tzv339c96vtrm7j4af7dpufcvh2r0rq504dwjch24gmm5auqjpwsqgrkz7
   # observability: derived key (sops-vm-pubkey observability)
   - path_regex: secrets/bastion/observability\.yaml$
     key_groups:

@@ -9,6 +9,7 @@
   # /persist that isn't in place yet when sops' setupSecrets runs in early
   # activation. /persist is mounted in initrd (neededForBoot), so the key is
   # available there.
+  imports = [ ../modules/sops-host-key.nix ];
   sops.defaultSopsFile = ../secrets/bastion.yaml;
   sops.age.sshKeyPaths = [ "/persist/etc/ssh/ssh_host_ed25519_key" ];
 }

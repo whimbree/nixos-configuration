@@ -15,6 +15,7 @@ in {
   # SMB credentials, sourced from secrets/megakill.yaml and rendered at
   # activation into a root-only file on tmpfs (/run). mount.cifs runs as root,
   # so it can read the rendered file via the credentials= option above.
+  imports = [ ../modules/sops-host-key.nix ];
   sops.defaultSopsFile = ../secrets/megakill.yaml;
   # Read the key from /persist directly, NOT /etc/ssh. Root is rolled back to a
   # blank snapshot on every boot, and the persisted /etc/ssh isn't mounted yet

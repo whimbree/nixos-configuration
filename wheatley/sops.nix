@@ -8,6 +8,7 @@
   # from /persist that isn't mounted yet when sops' setupSecrets runs in early
   # activation -- at that point /etc/ssh is the wiped, empty root dir. /persist
   # is mounted back in initrd (neededForBoot), so the key is available there.
+  imports = [ ../modules/sops-host-key.nix ];
   sops.defaultSopsFile = ../secrets/wheatley.yaml;
   sops.age.sshKeyPaths = [
     "/persist/etc/ssh/ssh_host_ed25519_key"

@@ -11,6 +11,10 @@ block in .sops.yaml so each VM secret is encrypted to:
 `keys:` section; the derived key is embedded as a literal age1... recipient, since
 derived keys are not stored as anchors.)
 
+Post-quantum keys: once secrets/microvm-key-seed-pq.yaml exists, each VM's
+post-quantum key (derive-age-key --pq, from that seed) is added too, and so is
+each of admin_pq/recovery_pq/bastion_pq that `keys:` defines as an anchor.
+
 After rewriting the policy, it runs `sops updatekeys` on each VM secret file so the
 on-disk ciphertext matches the new recipient set. Pass --policy-only to rewrite
 .sops.yaml without touching any secret files.
@@ -33,6 +37,7 @@ END = "# <<< sops-sync-recipients: managed block <<<"
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "bastion" / "vm-registry.nix"
 SEED_FILE = ROOT / "secrets" / "microvm-key-seed.yaml"
+SEED_PQ_FILE = ROOT / "secrets" / "microvm-key-seed-pq.yaml"
 SOPS_YAML = ROOT / ".sops.yaml"
 
 
@@ -60,12 +65,12 @@ def sops_vms():
     return json.loads(out.stdout)
 
 
-def decrypt_seed():
-    """Return the raw seed bytes by decrypting the microvm key seed via sops."""
-    if not SEED_FILE.exists():
-        sys.exit(f"error: {SEED_FILE} not found; create the microvm key seed first")
+def decrypt_seed(path=SEED_FILE):
+    """Return the raw seed bytes by decrypting a microvm key seed via sops."""
+    if not path.exists():
+        sys.exit(f"error: {path} not found; create the microvm key seed first")
     out = subprocess.run(
-        ["sops", "-d", "--extract", '["microvm-key-seed"]', str(SEED_FILE)],
+        ["sops", "-d", "--extract", '["microvm-key-seed"]', str(path)],
         check=True,
         capture_output=True,
         text=True,
@@ -73,22 +78,24 @@ def decrypt_seed():
     return base64.b64decode(out.stdout.strip())
 
 
-def render_block(vms, seed, derive):
+def render_block(vms, seed, derive, seed_pq=None, anchors=("admin", "recovery", "bastion")):
     """Render the managed creation_rules block for the given VMs."""
     lines = [BEGIN]
     for vm in vms:
-        identity = derive.derive_identity(seed, vm)
-        pub = derive.identity_to_recipient(identity)
+        pub = derive.identity_to_recipient(derive.derive_identity(seed, vm))
+        comment = f"  # {vm}: derived key (sops-vm-pubkey {vm})"
+        recipients = [f"*{a}" for a in anchors] + [pub]
+        if seed_pq is not None:
+            recipients.append(
+                derive.identity_to_recipient(derive.derive_identity(seed_pq, vm, pq=True))
+            )
+            comment += f" and post-quantum key (sops-vm-pubkey --pq {vm})"
         lines += [
-            f"  # {vm}: derived key (sops-vm-pubkey {vm})",
+            comment,
             f"  - path_regex: secrets/bastion/{vm}\\.yaml$",
             "    key_groups:",
             "      - age:",
-            "          - *admin",
-            "          - *recovery",
-            "          - *bastion",
-            f"          - {pub}",
-        ]
+        ] + [f"          - {r}" for r in recipients]
     lines.append(END)
     return "\n".join(lines)
 
@@ -120,9 +127,14 @@ def main(argv):
         print("no VMs flagged `sops = true` in the registry; nothing to do")
         # Still rewrite to an empty managed block so removals take effect.
     seed = decrypt_seed()
-
-    block = render_block(vms, seed, derive)
     text = SOPS_YAML.read_text()
+    anchors = ["admin", "recovery", "bastion"]
+    seed_pq = None
+    if SEED_PQ_FILE.exists():
+        seed_pq = decrypt_seed(SEED_PQ_FILE)
+        anchors += [f"{a}_pq" for a in ("admin", "recovery", "bastion") if f"&{a}_pq " in text]
+
+    block = render_block(vms, seed, derive, seed_pq, anchors)
     new = splice(text, block)
     if new != text:
         SOPS_YAML.write_text(new)
