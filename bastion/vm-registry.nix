@@ -96,6 +96,7 @@
       index = 1;
       nfsClient = true;
       autostart = true;
+      vmmSandbox = true;
       description = "Jellyfin 10.11.x";
     };
 

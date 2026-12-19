@@ -22,9 +22,10 @@
 #   own process with its own user, mount, PID, network and IPC namespaces
 #   and a seccomp filter), for which this unit allows exactly those
 #   namespaces (RestrictNamespaces) and binds its pivot root, /var/empty.
-#   scripts/vmm-acceptance.sh tests all of this.
+#   Cloud Hypervisor with PCI passthrough (Jellyfin) also gets the iommufd
+#   and VFIO device nodes; Firecracker's seccomp filter, crosvm's jail or CH's
+#   seccomp and Landlock come on top. scripts/vmm-acceptance.sh tests this.
 #
-# Firecracker and crosvm (observability); QEMU (Jellyfin) is a separate step.
 let
   stateDir = "/var/lib/microvms";
   keyDir = "/persist/etc/sops/vm-keys";
@@ -49,8 +50,14 @@ let
     ${observability.vm.hostname} = [ observability.storage.clickhouseDevice ];
   };
   devices = name: extraDevices.${name} or [ ];
-  # crosvm, from the VM's own configuration: its jail needs namespaces.
-  crosvm = name: self.nixosConfigurations.${name}.config.microvm.hypervisor == "crosvm";
+  vmCfg = name: self.nixosConfigurations.${name}.config.microvm;
+  # crosvm: its jail needs namespaces.
+  crosvm = name: (vmCfg name).hypervisor == "crosvm";
+  # PCI passthrough: the iommufd and VFIO nodes.
+  pci = name: lib.any (d: d.bus == "pci") (vmCfg name).devices;
+  # Cloud Hypervisor with more than one vCPU opens its tap multi-queue (as
+  # microvm.nix's own tap-up does).
+  multiQueue = name: (vmCfg name).hypervisor == "cloud-hypervisor" && (vmCfg name).vcpu > 1;
 
   ip = "${pkgs.iproute2}/bin/ip";
   # The user and group running a VM's VMM: its own where sandboxed.
@@ -62,7 +69,8 @@ in {
   # is in kvm: the VM units get it as a supplementary group (below and the
   # per-VM drop-ins), so not even `sudo -u vm-<name>` opens /dev/kvm outside
   # its VM. kvm grants nothing else: the VMs' shared files (directories, key
-  # images, the ClickHouse zvol, the GPU's VFIO group) are group microvm.
+  # images, the ClickHouse zvol) are group microvm; the GPU's VFIO and iommufd
+  # nodes are its VMM's group (bastion/vfio.nix).
   # static_node: the same for the nodes created at boot before udev runs.
   services.udev.extraRules = ''
     KERNEL=="kvm", GROUP="kvm", MODE="0660", OPTIONS+="static_node=kvm"
@@ -151,7 +159,7 @@ in {
       ExecStart = lib.mkForce [ "" (pkgs.writeShellScript "tap-up-${name}" ''
         set -euo pipefail
         if [ -e /sys/class/net/${tap vm} ]; then ${ip} link delete ${tap vm}; fi
-        ${ip} tuntap add name ${tap vm} mode tap user ${user name} vnet_hdr
+        ${ip} tuntap add name ${tap vm} mode tap user ${user name} vnet_hdr${lib.optionalString (multiQueue name) " multi_queue"}
         ${ip} link set ${tap vm} up
       '') ];
       ExecStop = lib.mkForce [ "" "-${ip} link delete ${tap vm}" ];
@@ -179,7 +187,8 @@ in {
           # crosvm's jail pivots into it.
           ++ lib.optional (crosvm name) "/var/empty";
         BindPaths = [ "${stateDir}/${name}" "-/microvms/${name}" "/dev/kvm" "/dev/net/tun" ]
-          ++ map (p: "-${p}") (images name) ++ devices name;
+          ++ map (p: "-${p}") (images name) ++ devices name
+          ++ lib.optionals (pci name) [ "/dev/vfio" "/dev/iommu" ];
 
         PrivateDevices = true;
         # PrivateDevices mounts the host's /dev/pts: other sessions'
@@ -187,7 +196,8 @@ in {
         InaccessiblePaths = [ "-/dev/pts" ];
         DevicePolicy = "closed";
         DeviceAllow = [ "/dev/kvm rw" "/dev/net/tun rw" ]
-          ++ map (d: "${d} rw") (devices name);
+          ++ map (d: "${d} rw") (devices name)
+          ++ lib.optionals (pci name) [ "/dev/iommu rw" "char-vfio-dev rw" ];
         PrivateTmp = true;
         PrivateIPC = true;
         # No PrivatePIDs: Firecracker would be PID 1 of its namespace, where

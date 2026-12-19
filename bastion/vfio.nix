@@ -4,8 +4,8 @@
   virtualisation.vfio = {
     enable = true;
     IOMMUType = "amd";
-    # Jellyfin's QEMU runs as microvm; kvm is for /dev/kvm alone.
-    group = "microvm";
+    # Jellyfin's VMM user (microvm-sandbox.nix); kvm is for /dev/kvm alone.
+    group = "vm-jellyfin";
 
     # All four functions of the GTX 1660 Ti live in IOMMU Group 18 alone.
     # Every function in a group must be claimed by vfio-pci before any can be

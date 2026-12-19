@@ -9,7 +9,7 @@ in {
     group = mkOption {
       type = types.str;
       default = "kvm";
-      description = "Group that may open the VFIO group devices (the hypervisor's).";
+      description = "Group that may open the VFIO and iommufd device nodes (the VMM's).";
     };
     IOMMUType = mkOption {
       type = types.enum [ "intel" "amd" ];
@@ -52,6 +52,8 @@ in {
   config = lib.mkIf cfg.enable {
     services.udev.extraRules = ''
       SUBSYSTEM=="vfio", OWNER="root", GROUP="${cfg.group}", MODE="0660"
+      SUBSYSTEM=="vfio-dev", OWNER="root", GROUP="${cfg.group}", MODE="0660"
+      SUBSYSTEM=="misc", KERNEL=="iommu", OWNER="root", GROUP="${cfg.group}", MODE="0660"
     '';
 
     boot.kernelParams = (if cfg.IOMMUType == "intel" then [

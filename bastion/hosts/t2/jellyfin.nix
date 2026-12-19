@@ -26,6 +26,11 @@ in {
     # and the host shows the same size.
     hypervisor = "cloud-hypervisor";
 
+    # Landlock: once the VM is created, CH opens no file it didn't need at
+    # boot. iommufd: the VFIO interface the old container/group one gives way
+    # to (CH warns that one will be removed).
+    cloud-hypervisor.extraArgs = [ "--landlock" "--platform" "iommufd=on" ];
+
     # No balloon with VFIO: the GPU DMAs straight into guest memory, so pages
     # handed back to the host could still be DMA targets.
     balloon = false;
