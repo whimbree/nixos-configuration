@@ -9,7 +9,7 @@ let
   };
 
   # >= v1.13.0 for rtc.advertise_internal_ip (see livekitConfig below).
-  livekitVersion = "v1.14.1";
+  livekitVersion = "v1.14.1@sha256:c706987d9ce8f8259cf715c26d1ae079e9b381546a1fb3b012d363bd44ec0e8f";
   # LiveKit's config is fluxer's livekit.yaml (NFS, read-only, has the keys),
   # plus what this VM adds to its own copy at start. Added here and not in
   # the shared file because LiveKit refuses keys it doesn't know: the setting

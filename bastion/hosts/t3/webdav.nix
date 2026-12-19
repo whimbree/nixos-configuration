@@ -10,10 +10,10 @@ let
   };
 
   # Version pinning - change these to update
-  webdavVersion = "latest";
+  webdavVersion = "latest@sha256:3e585dd5a84613bd71fd882c48bb69b7d0c92056f5db27b2675b59cb10616cfc";
 
   # Set to true to enable auto-updates
-  enableAutoUpdate = true;
+  enableAutoUpdate = false;
 in {
   microvm = {
     # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).

@@ -10,14 +10,15 @@ let
   };
 
   # Version pinning - change these to update
-  immichVersion = "release"; # or "release" for auto-update
+  immichServerVersion = "release@sha256:17eee2e51be12fe7c2d0bc0b5a851c5ffbdf62fca97b975373df7c5d62a13b4b";
+  immichMlVersion = "release@sha256:72db2089878746176c1a5083272cd2d73e4270f839596b42bdf6b12887bbbb89";
   valkeyVersion =
     "9@sha256:fb8d272e529ea567b9bf1302245796f21a2672b8368ca3fcb938ac334e613c8f";
   postgresVersion =
     "14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23";
 
   # Set to true to enable auto-updates
-  enableAutoUpdate = true;
+  enableAutoUpdate = false;
 in {
   microvm = {
     # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
@@ -88,7 +89,7 @@ in {
     containers = {
       immich-server = {
         autoStart = true;
-        image = "ghcr.io/immich-app/immich-server:${immichVersion}";
+        image = "ghcr.io/immich-app/immich-server:${immichServerVersion}";
         volumes = [ "/ocean/services/immich:/usr/src/app/upload" ];
         environmentFiles = [ "/services/immich/.env" ];
         dependsOn = [ "immich-redis" "immich-postgres" ];
@@ -99,7 +100,7 @@ in {
 
       immich-machine-learning = {
         autoStart = true;
-        image = "ghcr.io/immich-app/immich-machine-learning:${immichVersion}";
+        image = "ghcr.io/immich-app/immich-machine-learning:${immichMlVersion}";
         volumes = [ "/services/immich/model-cache:/cache" ];
         environmentFiles = [ "/services/immich/.env" ];
         extraOptions = [ "--network=immich" ] ++ lib.optionals enableAutoUpdate

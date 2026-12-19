@@ -10,11 +10,11 @@ let
   };
 
   # Version pinning - change these to update
-  nextcloudVersion = "35.0.3-ls1";
-  mariadbVersion = "latest";
-  redisVersion = "latest";
-  collaboraVersion = "latest";
-  notifyPushVersion = "latest";
+  nextcloudVersion = "35.0.3-ls1@sha256:1c3cfb00eb8653e03042653065e848523edf177498b439fcfdddff5ecd355e1a";
+  mariadbVersion = "latest@sha256:085736837a5a0a6d930433556c6ccb985544c11ee0f13c4bedb39679b4c7fcf4";
+  redisVersion = "latest@sha256:3e3982fbc94dd878eaafd21c068aa8ed9f6246440676849cca46bf46f9c4012f";
+  collaboraVersion = "latest@sha256:36f8dbf6b4dc82036972aa375aef827d39f0c7c836a3e2c3c7f1647ecf8b8895";
+  notifyPushVersion = "latest@sha256:4e59ea8039d3a86ce4db8dec4d7fd88426cc52db333adef21f905bf2921f92a7";
 
   # Set to true to enable auto-updates
   enableAutoUpdate = false;

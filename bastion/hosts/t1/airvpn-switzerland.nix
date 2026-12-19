@@ -10,11 +10,11 @@ let
   };
 
   # Version pinning - change these to update
-  metubeVersion = "latest";
-  redlibVersion = "latest";
-  invidiousVersion = "latest";
-  invidiousCompanionVersion = "latest";
-  invidiousPostgresVersion = "14";
+  metubeVersion = "latest@sha256:a1e9f7e68fe269eaacd4d6cead981dc2c740f8fe338e1064041a61bd80f65bf8";
+  redlibVersion = "latest@sha256:26e947ce72681e3d91d5c6731ad2e3e3d06cbcaf86311ec9740f252e696f4697";
+  invidiousVersion = "latest@sha256:6681134175c5b1864c0097f3812d40f6988b07c1f9dd1347bfcd0de56825e049";
+  invidiousCompanionVersion = "latest@sha256:1af9181595a226338ee3133cce04b34af4fd6491de12928496ec4df3067a181a";
+  invidiousPostgresVersion = "14@sha256:23ea08bf03d799ab7731b35c6c9f7c61180cd2643f2442c94adfe97b1a0a77a6";
 
   # Redlib's image has Bash but no curl or wget. This script is bind-mounted
   # read-only and executed by the image's own Bash.
@@ -35,7 +35,7 @@ let
   '';
 
   # Set to true to enable auto-updates
-  enableAutoUpdate = true;
+  enableAutoUpdate = false;
 in {
   imports = [ ../../modules/vpn-exit.nix ];
 

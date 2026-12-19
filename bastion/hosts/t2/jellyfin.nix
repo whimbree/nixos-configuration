@@ -10,7 +10,7 @@ let
   };
 
   # Version pinning - change these to update
-  jellyfinVersion = "version-12.4ubu2604";
+  jellyfinVersion = "version-12.4ubu2604@sha256:2f708001387aa9853e744a4a4d572d9970927c479c56d6c9e199f789c5173535";
 
   # Set to true to enable auto-updates
   enableAutoUpdate = false;

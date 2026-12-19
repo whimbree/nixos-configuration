@@ -9,11 +9,11 @@ let
   };
 
   # Version pinning
-  fluxerServerVersion = "latest";
-  valkeyVersion = "8.0.6-alpine";
-  meilisearchVersion = "v1.14";
-  natsVersion = "2-alpine";
-  scyllaVersion = "2025.4";
+  fluxerServerVersion = "latest@sha256:8562b03f91e915db810e09a3f1e7c5a0b743da28e6cad1134b48c6d65a4f19dd";
+  valkeyVersion = "8.0.6-alpine@sha256:abfa1257a96f0de6a8bb0dbc5425c34c09724ef078c3a4371cde344e748dbe71";
+  meilisearchVersion = "v1.14@sha256:4c6c76f17d03971476915e3d5024693fe3ebb25de9e8477c6cb0a8864521ef6a";
+  natsVersion = "2-alpine@sha256:13e9d884b7e0b9e27a5fe7e963d8831c53089a023ac529a6f08c9df5aa875d50";
+  scyllaVersion = "2025.4@sha256:2286cb19336961e46edde60696ebbddce57459e616e53764b4e9749f698c098a";
 
   enableAutoUpdate = false;
 in {

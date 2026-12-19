@@ -10,10 +10,10 @@ let
   };
 
   # Version pinning - change these to update
-  sftpgoVersion = "latest";
+  sftpgoVersion = "latest@sha256:0696fa76dce518256ab2defbe64be3a2cc8ec3c64e419069ba35a877cc3f236a";
 
   # Set to true to enable auto-updates
-  enableAutoUpdate = true;
+  enableAutoUpdate = false;
 in {
   microvm = {
     # On Firecracker since 2026-11-29 (bastion/modules/microvm-defaults.nix).
