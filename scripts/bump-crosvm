@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Bump the crosvm pin (bastion/pins/crosvm.json) to the newest upstream-main
+# commit that is at least a week old, so fresh changes get time to settle.
+# Fills in both hashes by building, then builds observability's runner and
+# checks that crosvm still accepts every flag microvm.nix passes it.
+# Exits 0 without changes if the pin is already current.
+#
+#   scripts/bump-crosvm
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+pin=$root/bastion/pins/crosvm.json
+url=https://chromium.googlesource.com/chromiumos/platform/crosvm
+runner=".#nixosConfigurations.observability.config.microvm.declaredRunner"
+min_age_days=${MIN_AGE_DAYS:-7}
+
+work=$(mktemp -d)
+done=0
+# On any failure, put the previous pin back.
+cleanup() {
+  [ "$done" = 1 ] || [ ! -e "$work/pin.json" ] || cp "$work/pin.json" "$pin"
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+git clone -q --bare --filter=blob:none --single-branch --branch upstream-main "$url" "$work/crosvm.git"
+read -r rev date < <(git -C "$work/crosvm.git" log -1 \
+  --before="$min_age_days days ago" --format='%H %cs' upstream-main)
+[ -n "${rev:-}" ] || { echo "no upstream commit old enough" >&2; exit 1; }
+
+current=$(jq -r .rev "$pin")
+if [ "$rev" = "$current" ] \
+  || git -C "$work/crosvm.git" merge-base --is-ancestor "$rev" "$current" 2>/dev/null; then
+  echo "crosvm pin ${current:0:12} is already at or past $rev ($date)"
+  exit 0
+fi
+echo "bumping crosvm: ${current:0:12} -> ${rev:0:12} ($date)"
+cp "$pin" "$work/pin.json"
+
+write_pin() { # src hash, cargo hash
+  jq -n --arg rev "$rev" --arg date "$date" --arg s "$1" --arg c "$2" \
+    '{rev: $rev, date: $date, srcHash: $s, cargoHash: $c}' > "$pin"
+}
+# Build with a blank hash and read the real one from the mismatch error.
+got_hash() {
+  cd "$root"
+  { nix build --no-link "$runner" 2>&1 || true; } \
+    | grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' | head -1 | awk '{print $2}' || true
+}
+
+write_pin "" ""
+src=$(got_hash)
+[ -n "$src" ] || { echo "could not determine the source hash" >&2; exit 1; }
+write_pin "$src" ""
+cargo=$(got_hash)
+[ -n "$cargo" ] || { echo "could not determine the cargo hash" >&2; exit 1; }
+write_pin "$src" "$cargo"
+
+cd "$root"
+if ! out=$(nix build --no-link --print-out-paths "$runner"); then
+  echo "observability's runner failed to build" >&2; exit 1
+fi
+run=$out/bin/microvm-run
+crosvm=$(grep -oE '/nix/store/[a-z0-9]+-crosvm-[^/ ]+' "$run" | head -1)
+help=$("$crosvm/bin/crosvm" run --help 2>&1 || true)
+missing=0
+for flag in $(grep -oE -- ' --?[a-z][a-z0-9-]*' "$run" | tr -d ' ' | sort -u); do
+  case "$flag" in --*) ;; *) continue ;; esac
+  grep -q -- "$flag" <<<"$help" || { echo "crosvm no longer accepts $flag" >&2; missing=1; }
+done
+[ "$missing" = 0 ] || exit 1
+
+done=1
+echo "crosvm pinned to $rev ($date)"

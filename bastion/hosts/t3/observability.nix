@@ -23,22 +23,23 @@ in
     # crosvm with its own jail: every device in its own process with its own
     # namespaces and seccomp filter.
     hypervisor = "crosvm";
-    # nixpkgs' crosvm is the 2026-08-03 snapshot; this is the 2026-11-25
-    # commit from nixpkgs PR #551946 (builds and passes review, not merged).
-    # Drop the override once nixpkgs has it or newer.
-    crosvm.package = pkgs.crosvm.overrideAttrs (finalAttrs: _: {
-      version = "0-unstable-2026-11-25";
-      src = pkgs.fetchgit {
-        url = "https://chromium.googlesource.com/chromiumos/platform/crosvm";
-        rev = "4cfcb4055c6227cfbe57d7002858de58524ba02f";
-        hash = "sha256-NJlDoutLGhMDTrLNEgFkAO38GOjU1EBpoogr6cMpRL4=";
-        fetchSubmodules = true;
-      };
-      cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
-        inherit (finalAttrs) pname version src;
-        hash = "sha256-if2T2y5l8zWW55RkCujClQwJeUSkUzZjOrP/WZ5xMsc=";
-      };
-    });
+    # nixpkgs' crosvm lags upstream by months, so it's pinned to an upstream
+    # main commit in ../../pins/crosvm.json; bump it with scripts/bump-crosvm.
+    crosvm.package =
+      let pin = lib.importJSON ../../pins/crosvm.json;
+      in pkgs.crosvm.overrideAttrs (finalAttrs: _: {
+        version = "0-unstable-${pin.date}";
+        src = pkgs.fetchgit {
+          url = "https://chromium.googlesource.com/chromiumos/platform/crosvm";
+          inherit (pin) rev;
+          hash = pin.srcHash;
+          fetchSubmodules = true;
+        };
+        cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+          inherit (finalAttrs) pname version src;
+          hash = pin.cargoHash;
+        };
+      });
     # p95 x 1.25 + 0.25 GiB (zram covers p99, p99.9); ClickHouse is capped at
     # 3.5 (observability-clickstack.nix). Free page reporting (balloon) gives
     # what the guest doesn't use back to the host.
