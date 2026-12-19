@@ -353,7 +353,7 @@ in {
   };
 
   environment.systemPackages = with pkgs; [
-    nvtopPackages.nvidia
+    nvtop
     config.hardware.nvidia.package  # nvidia-smi
     pciutils
   ];
