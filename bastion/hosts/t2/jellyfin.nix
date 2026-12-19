@@ -26,10 +26,19 @@ in {
     # and the host shows the same size.
     hypervisor = "cloud-hypervisor";
 
-    # Landlock: once the VM is created, CH opens no file it didn't need at
-    # boot. iommufd: the VFIO interface the old container/group one gives way
-    # to (CH warns that one will be removed).
-    cloud-hypervisor.extraArgs = [ "--landlock" "--platform" "iommufd=on" ];
+    # Landlock: once the VM is created, CH opens only what it lists. Its own
+    # list knows the legacy VFIO paths, not iommufd, which it opens later, at
+    # boot; hence the rules. iommufd: the VFIO interface CH keeps (the
+    # container/group one is deprecated).
+    cloud-hypervisor.extraArgs = [
+      "--landlock"
+      "--landlock-rules"
+      "path=/dev/iommu,access=rw"
+      "path=/dev/vfio,access=rw"
+      "path=/dev/net/tun,access=rw"
+      "path=/sys/devices,access=r"
+      "--platform" "iommufd=on"
+    ];
 
     # No balloon with VFIO: the GPU DMAs straight into guest memory, so pages
     # handed back to the host could still be DMA targets.
