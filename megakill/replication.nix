@@ -152,6 +152,9 @@ in {
     clients.bastion = {
       key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKZPIWWqQmirTyq4oKMOEbwJ+MI2zQ/E3gob6EkGbmfC syncoid@bastion";
       address = "100.64.0.4";
+      # Raw sends only (bastion/replication.nix): even a compromised bastion
+      # can't ask for a copy it could read.
+      requireRaw = true;
     };
   };
 

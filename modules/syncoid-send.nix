@@ -3,6 +3,9 @@
 #
 # Each client key may only run read-only `zfs list`/`zfs get` and `zfs send`
 # of snapshots under the configured datasets, and only from its own address.
+# A client with requireRaw gets raw sends only (-w: the datasets' ciphertext
+# as is), so it never receives anything it could read without the source's
+# key; dry runs (-n), which send no data, are the exception.
 # ZFS delegation is the second fence: the account holds only the "send"
 # permission, on those datasets.
 let
@@ -14,6 +17,7 @@ let
   filter = pkgs.writeShellScript "syncoid-send-filter" ''
     set -euo pipefail
     cmd=''${SSH_ORIGINAL_COMMAND-}
+    require_raw=''${1-}
     deny() {
       echo "syncoid-send: refused: $cmd" >&2
       ${pkgs.util-linux}/bin/logger -t syncoid-send -- "refused: $cmd" || true
@@ -37,9 +41,15 @@ let
     case "''${args[1]}" in
       list | get) ;;
       send)
+        raw_or_dry=""
         for arg in "''${args[@]:2}"; do
-          [[ "$arg" =~ $flags ]] || [[ "$arg" =~ $sendable ]] || deny
+          if [[ "$arg" =~ $flags ]]; then
+            [[ "$arg" == *[wn]* ]] && raw_or_dry=1
+          elif ! [[ "$arg" =~ $sendable ]]; then
+            deny
+          fi
         done
+        [ "$require_raw" != raw ] || [ -n "$raw_or_dry" ] || deny
         ;;
       *) deny ;;
     esac
@@ -69,6 +79,14 @@ in {
               IPv4 address: names can also resolve to IPv6.
             '';
           };
+          requireRaw = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+            description = ''
+              Refuse every send that isn't raw (-w) or a dry run (-n), so this
+              client only ever holds ciphertext it can't read.
+            '';
+          };
         };
       });
       description = "Hosts allowed to pull, by name.";
@@ -87,7 +105,7 @@ in {
       home = "/var/empty";
       shell = pkgs.bash; # sshd runs the forced command through the login shell
       openssh.authorizedKeys.keys = lib.mapAttrsToList (_: client:
-        ''restrict,from="${client.address}",command="${filter}" ${client.key}'')
+        ''restrict,from="${client.address}",command="${filter}${lib.optionalString client.requireRaw " raw"}" ${client.key}'')
         cfg.clients;
     };
     users.groups.syncoid-send = { };
