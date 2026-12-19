@@ -225,26 +225,6 @@
         "type": "github"
       }
     },
-    "liquid": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1783839570,
-        "narHash": "sha256-be9YFCpXOypJnU1RZDl1WG8fGo+zDJo2wN5C45IU6Og=",
-        "owner": "whimbree",
-        "repo": "liquidagent",
-        "rev": "164ba53e8f44e0f99e091df8048be10f8a378a3b",
-        "type": "github"
-      },
-      "original": {
-        "owner": "whimbree",
-        "repo": "liquidagent",
-        "type": "github"
-      }
-    },
     "llm-agents": {
       "inputs": {
         "bun2nix": "bun2nix",
@@ -360,7 +340,6 @@
         "home-manager": "home-manager",
         "impermanence": "impermanence",
         "latte-dock": "latte-dock",
-        "liquid": "liquid",
         "llm-agents": "llm-agents",
         "microvm": "microvm",
         "nixpkgs": "nixpkgs_4",

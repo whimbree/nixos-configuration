@@ -40,11 +40,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # liquid: self-hosted AI agent + software factory (runs in the liquidagent VM)
-    liquid = {
-      url = "github:whimbree/liquidagent";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
 
     latte-dock.url = "github:whimbree/lattecotta-dock";
 
@@ -182,7 +177,6 @@
           mkMicroVM ./bastion/hosts/t1/airvpn-switzerland.nix;
         "webrtc" = mkMicroVM ./bastion/hosts/t1/webrtc.nix;
         # Unregistered in bastion/vm-registry.nix while unused.
-        # "liquidagent" = mkMicroVM ./bastion/hosts/t1/liquidagent.nix;
         # "forgejo-runner" = mkMicroVM ./bastion/hosts/t1/forgejo-runner.nix;
 
         # Tier 2 - Medium value (personal but not critical)
@@ -193,7 +187,6 @@
         # Tier 3 - High value, sensitive
         "immich" = mkMicroVM ./bastion/hosts/t3/immich.nix;
         "nextcloud" = mkMicroVM ./bastion/hosts/t3/nextcloud.nix;
-        # "syncthing" = mkMicroVM ./bastion/hosts/t3/syncthing.nix;
         "sftpgo" = mkMicroVM ./bastion/hosts/t3/sftpgo.nix;
         "webdav" = mkMicroVM ./bastion/hosts/t3/webdav.nix;
         "fluxer" = mkMicroVM ./bastion/hosts/t3/fluxer.nix;

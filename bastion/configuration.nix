@@ -19,7 +19,6 @@
     ./tailscale.nix
     # ./cockpit.nix
     # ./virtualisation.nix
-    ./services.nix
     ./clamav.nix
     ./networking.nix
     ./observability-host.nix

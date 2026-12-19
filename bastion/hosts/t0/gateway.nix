@@ -7,9 +7,6 @@ let
   hyperdxPublicHost = observability.public.host;
   hyperdxUpstream = "http://${observability.vm.ip}:${toString observability.ports.hyperdx}";
 
-  # liquid.bspwr.com is only served while the liquidagent VM is registered.
-  liquidEnabled = vmLib.getAllVMs ? liquidagent;
-
   # Tunnel addresses of the edge relays (edge.nix): the primary, and the
   # standby once it is on.
   relayIps = [ edge.tunnel.relay.ip ]
@@ -203,17 +200,6 @@ in {
 
       # Hide backend's X-Robots-Tag to avoid duplicates
       proxy_hide_header X-Robots-Tag;
-    ''
-    + lib.optionalString liquidEnabled ''
-      # liquid app surfaces: only genuine WebSocket handshakes (an Upgrade
-      # header) bypass Anubis — it can't proxy upgrades — while all normal
-      # HTTP to /app/ keeps the bot challenge.
-      upstream liquid_vm { server 10.0.1.6:3000; }
-      upstream liquid_anubis { server 127.0.0.1:9016; }
-      map $http_upgrade $liquid_app_upstream {
-        default liquid_anubis;
-        ~.+     liquid_vm;
-      }
     '';
 
     # 443: direct TLS (LAN, other VMs). proxyPort: TLS relayed by the public
@@ -506,41 +492,6 @@ in {
           '';
         };
       };
-
-      # "syncthing.bspwr.com" = {
-      #   useACMEHost = "bspwr.com";
-      #   forceSSL = true;
-      #   locations."/robots.txt" = restrictiveRobotsTxt;
-      #   locations."/" = {
-      #     proxyPass = "http://10.0.3.4:8384";
-      #     proxyWebsockets = true;
-      #     extraConfig = ''
-      #       proxy_set_header Host $host;
-      #       proxy_set_header X-Real-IP $remote_addr;
-      #       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-      #       proxy_set_header X-Forwarded-Proto $scheme;
-
-      #       # Increase timeouts for large file operations
-      #       proxy_send_timeout 3600s;
-      #       proxy_read_timeout 3600s;
-      #       client_body_timeout 3600s;
-      #       send_timeout 3600s;
-
-      #       # Set reasonable file size limit
-      #       client_max_body_size 100G;
-
-      #       # Optimize buffering for large file operations
-      #       client_body_buffer_size 10M;
-      #       proxy_buffering off;
-      #       proxy_request_buffering off;
-
-      #       # Increase proxy buffer sizes for large responses
-      #       proxy_buffer_size 128k;
-      #       proxy_buffers 4 256k;
-      #       proxy_busy_buffers_size 256k;
-      #     '';
-      #   };
-      # };
 
       "blog.bspwr.com" = {
         useACMEHost = "bspwr.com";
@@ -915,57 +866,6 @@ in {
 
       # Add more services here - all using the same wildcard cert
     }
-    // lib.optionalAttrs liquidEnabled {
-      # liquid: self-hosted AI agent (VM 10.0.1.6:3000). The HTTP surface goes
-      # through Anubis (bot challenge); liquid's own password is the real gate.
-      # The /ws chat WebSocket bypasses Anubis (it needs a valid token anyway and
-      # Anubis doesn't proxy upgrades cleanly) and goes straight to the VM.
-      "liquid.bspwr.com" = {
-        useACMEHost = "bspwr.com";
-        forceSSL = true;
-        locations."/robots.txt" = restrictiveRobotsTxt;
-        locations."/ws" = {
-          proxyPass = "http://10.0.1.6:3000";
-          proxyWebsockets = true;
-          extraConfig = ''
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
-            proxy_read_timeout 3600s;
-            proxy_send_timeout 3600s;
-          '';
-        };
-        # App surfaces: WebSocket handshakes (the whiteboard's Phoenix channel
-        # at /app/<id>/socket/websocket, panel-app sockets under /app/<id>/api/)
-        # go straight to the VM — Anubis can't proxy upgrades — while plain
-        # HTTP stays behind the bot challenge. The split is by Upgrade header
-        # via $liquid_app_upstream (map in appendHttpConfig), so it holds for
-        # any future app's socket path too.
-        locations."/app/" = {
-          proxyPass = "http://$liquid_app_upstream";
-          proxyWebsockets = true;
-          extraConfig = ''
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
-            proxy_read_timeout 3600s;
-            proxy_send_timeout 3600s;
-          '';
-        };
-        locations."/" = {
-          proxyPass = "http://localhost:9016"; # through anubis -> 10.0.1.6:3000
-          proxyWebsockets = true;
-          extraConfig = ''
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
-          '';
-        };
-      };
-    }
     // lib.optionalAttrs publicHyperdxEnabled {
       "${hyperdxPublicHost}" = {
         useACMEHost = observability.public.domain;
@@ -1016,12 +916,6 @@ in {
       TARGET = "http://10.0.1.4:3000";
       BIND = ":3000";
       REDIRECT_DOMAINS = "invidious.bspwr.com";
-    };
-  } // lib.optionalAttrs liquidEnabled {
-    liquid = mkAnubisInstance {
-      TARGET = "http://10.0.1.6:3000"; # liquidagent VM
-      BIND = ":9016";
-      REDIRECT_DOMAINS = "liquid.bspwr.com";
     };
   };
 

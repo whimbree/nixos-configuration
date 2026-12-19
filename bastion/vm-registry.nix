@@ -72,15 +72,6 @@
       description = "WebRTC services (coturn, LiveKit)";
     };
 
-    # Unused for now. To re-enable, uncomment here and in flake.nix.
-    # liquidagent = {
-    #   tier = 1;
-    #   index = 6;
-    #   autostart = true;
-    #   sops = true; # derive an age key image; secrets/bastion/liquidagent.yaml (initial login password)
-    #   description = "Liquid: self-hosted AI agent + software factory";
-    # };
-
     # Unused for now; also needs migrating to services.forgejo-runner before
     # it evaluates again. To re-enable, uncomment here and in flake.nix.
     # forgejo-runner = {
@@ -137,13 +128,6 @@
       autostart = true;
       description = "Nextcloud";
     };
-
-    # syncthing = {
-    #   tier = 3;
-    #   index = 4;
-    #   autostart = true;
-    #   description = "Syncthing file synchronization";
-    # };
 
     sftpgo = {
       tier = 3;
