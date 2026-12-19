@@ -28,10 +28,17 @@ in {
   boot.extraModprobeConfig = "options kvm_amd nested=0";
 
   # No Kernel Samepage Merging (microvm.nix turns it on): pages shared between
-  # VMs are a classic side channel across VM boundaries. Saved ~440 MB on
-  # 2026-12-01, at ~2% of a core for ksmd. "unmerge" (2) at boot undoes any
-  # merging; with the option off nothing starts it again.
+  # VMs are a classic side channel across VM boundaries. It saved ~440 MB, at
+  # ~2% of a core for ksmd. "unmerge" (2) at boot undoes any merging; with
+  # the option off nothing starts it again.
   hardware.ksm.enable = false;
+
+  # No qemu-bridge-helper (microvm.nix installs it, runnable by any user, with
+  # CAP_NET_ADMIN and a bridge.conf allowing every bridge): it only serves
+  # QEMU guests on type = "bridge" interfaces, and every VM here is a tap on
+  # Firecracker, Cloud Hypervisor or crosvm.
+  security.wrappers.qemu-bridge-helper.enable = false;
+  environment.etc."qemu/bridge.conf".enable = false;
 
   microvm = {
     # The VM runners are managed imperatively in /var/lib/microvms. Keeping
