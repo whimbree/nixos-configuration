@@ -62,7 +62,11 @@
     daemonIOSchedPriority = 7;
   };
 
+  # rsyslog only writes auth.log. Its default catch-all files (messages,
+  # warn, mail, dhcpd) duplicated the journal, which observability already
+  # holds, and were never rotated.
   services.rsyslogd.enable = true;
+  services.rsyslogd.defaultConfig = "";
   services.rsyslogd.extraConfig = ''
     $FileOwner root
     $FileGroup systemd-journal

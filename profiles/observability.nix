@@ -15,10 +15,6 @@ in
     endpoint = observability.endpoints.tailnetOtlp;
     nodeKind = "host";
     journalMaxUse = "6G";
-    # Per-signal ceiling, above the measured 72-hour p99 of ~3.4 GiB
-    # serialized bastion journal output; lives on the host's persistent
-    # /var/log dataset, which has ample headroom for two queues.
-    queueMaxMiB = 4096;
     # Physical hosts use twice the MicroVM heap target because they ingest
     # broader journals and scrape node/ZFS/SMART/IPMI exporters. The hard cap
     # preserves the same conservative 4x heap ratio while the new cgroup

@@ -166,9 +166,6 @@ in {
     hypervisor = vmConfig.hypervisor;
     ipAddress = (vmLib.getVM vmName).ip;
     journalMaxUse = "4G";
-    # 4G journal + two per-signal 1G queues fit the 8G observability-state
-    # volume with slack for bbolt overhead and compaction copies.
-    queueMaxMiB = 1024;
     # The Collector memory_limiter controls heap backpressure at 128 MiB, but
     # systemd's cgroup also charges its EROFS executable pages, journal/filelog
     # reads, and persistent-queue page cache.

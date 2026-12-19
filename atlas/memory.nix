@@ -16,7 +16,6 @@
   homelab.observabilityAgent = {
     memoryLimitMiB = lib.mkForce 64;
     memoryMaxMiB = lib.mkForce 192;
-    queueMaxMiB = lib.mkForce 512;
     journalMaxUse = lib.mkForce "1G";
   };
 }

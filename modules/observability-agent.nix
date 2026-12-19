@@ -392,11 +392,14 @@ in
 
     queueMaxMiB = mkOption {
       type = types.ints.positive;
-      default = 1024;
+      default = 32;
       description = ''
-        On-disk byte ceiling for each signal's persistent OTLP exporter
-        queue, in MiB. The logs and metrics pipelines get independent queues
-        of this size, so worst-case disk use is twice this value.
+        In-memory byte ceiling for each signal's OTLP exporter queue, in MiB.
+        The logs and metrics pipelines get independent queues of this size.
+        Not on disk: rewriting a disk queue cost far more SSD wear than it
+        was worth. Nothing is lost when it fills during a central outage:
+        the journal receiver retries without advancing its cursor, so the
+        journal itself is the durable buffer.
       '';
     };
 
@@ -590,7 +593,9 @@ in
         extensions.file_storage = {
           directory = "/var/log/observability-agent/storage";
           create_directory = true;
-          fsync = true;
+          # Only receiver positions (journal cursor, file offsets) live here;
+          # losing the last few on a power cut just re-reads a little.
+          fsync = false;
           recreate = false;
           compaction = {
             on_start = true;
@@ -787,12 +792,10 @@ in
           sending_queue = {
             enabled = true;
             num_consumers = 4;
-            # Byte-bounded so a multi-day central outage cannot overrun the
-            # volume that also holds the journal; request counts alone say
-            # nothing about disk growth.
+            # In memory, byte-bounded so a long central outage can't grow it
+            # without limit; request counts alone say nothing about size.
             sizer = "bytes";
             queue_size = cfg.queueMaxMiB * 1024 * 1024;
-            storage = "file_storage";
           };
           retry_on_failure = {
             enabled = true;

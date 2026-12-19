@@ -181,6 +181,10 @@ in {
 
     appendHttpConfig = ''
       proxy_temp_path /var/cache/nginx/proxy_temp;
+      # Never spool proxied responses to disk: large downloads (media,
+      # files) stream with backpressure instead of being written and read
+      # back, which cost tens of GB of SSD writes a day.
+      proxy_max_temp_file_size 0;
       proxy_cache_path /var/cache/nginx/cache levels=1:2 keys_zone=cache:10m max_size=4g inactive=60m;
       limit_req_zone $binary_remote_addr zone=filebrowser_login:10m rate=5r/m;
     ''
