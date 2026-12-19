@@ -174,11 +174,9 @@ in {
   services.xserver.videoDrivers = [ "nvidia" ];
 
   hardware.nvidia = {
-    # Use the proprietary kernel module. The open module requires GSP firmware,
-    # and GSP's CUDA context init RPC deadlocks in VFIO passthrough VMs (all
-    # ffmpeg threads block on a futex waiting for a GSP response that never
-    # arrives). The proprietary module runs the RM on the host CPU instead.
-    open = false;
+    # Open kernel module (NVIDIA's recommended one for Turing and newer; runs
+    # on GSP firmware). Fallback if CUDA hangs at context creation: false.
+    open = true;
 
     # Keep the GPU in P0 at all times. Without persistenced, each NVML/CUDA
     # client triggers a P8→P0 power-state transition; in a VFIO VM that
