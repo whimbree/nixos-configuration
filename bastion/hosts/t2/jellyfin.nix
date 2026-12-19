@@ -22,19 +22,28 @@ in {
     hotplugMem = 0;
     vcpu = 4;
 
-    # Switch to QEMU for GPU passthrough. Cloud-hypervisor truncates the
-    # GTX 1660 Ti's 6 GB VRAM BAR (Region 1) to 256 MB in the guest due to
-    # limitations in its PCIe/BAR emulation. The NVIDIA driver sets up DMA
-    # beyond that 256 MB boundary, causing Xid 32 (GPU engine exception) and
-    # CUDA_ERROR_LAUNCH_FAILED on every cuCtxCreate. QEMU handles 64-bit BARs
-    # of this size correctly via its Q35 machine's 64-bit MMIO window.
-    hypervisor = lib.mkForce "qemu";
+    # Cloud Hypervisor, set explicitly (not left to microvm-defaults.nix) since
+    # it's chosen for VFIO passthrough. Since 2026-12-19. History: on CH v50
+    # (2026-05-25, a07814c) every cuCtxCreate failed with Xid 32 /
+    # CUDA_ERROR_LAUNCH_FAILED, and we moved to QEMU. That was blamed on CH
+    # truncating the 6 GB VRAM BAR to 256 MB, which was wrong: the host shows
+    # Region 1 [size=256M] too (the 1660 Ti has no Resizable BAR; BAR1 is a
+    # window into VRAM, not all of it). The real cause is unknown; CH v55's
+    # mediated NVIDIA BAR0 config mirror (a quirk QEMU has long handled) is
+    # the prime suspect. If transcoding fails again, back to "qemu".
+    hypervisor = "cloud-hypervisor";
+
+    # No balloon with a passed-through device: the GPU DMAs straight into
+    # guest memory, so pages the balloon hands back to the host could still be
+    # targets of DMA. QEMU refuses balloon discards while VFIO is attached; CH
+    # isn't known to, so it stays off here.
+    balloon = false;
 
     # Pass through the GTX 1660 Ti (IOMMU Group 18, 2c:00.0) for NVENC/NVDEC.
     # The host must have vfio-pci bound to all four functions of the group
     # (see bastion/vfio.nix). Only the GPU function is forwarded here; the
     # audio/USB functions remain vfio-pci-bound on the host and unused.
-    # microvm.nix translates this to -device vfio-pci,host=0000:2c:00.0 for QEMU.
+    # microvm.nix translates this to --device path=/sys/bus/pci/devices/... for CH.
     devices = [{
       bus = "pci";
       path = "0000:2c:00.0";
