@@ -29,7 +29,9 @@ in {
     # Landlock: once the VM is created, CH opens only what it lists. Its own
     # list knows the legacy VFIO paths, not iommufd, which it opens later, at
     # boot; hence the rules. iommufd: the VFIO interface CH keeps (the
-    # container/group one is deprecated).
+    # container/group one is deprecated). vfio_p2p_dma=off: no device-to-device
+    # DMA into the GPU's BARs; CH maps them for that via a path iommufd
+    # refuses for device memory (EFAULT, VM won't boot). One GPU needs no P2P.
     cloud-hypervisor.extraArgs = [
       "--landlock"
       "--landlock-rules"
@@ -37,7 +39,7 @@ in {
       "path=/dev/vfio,access=rw"
       "path=/dev/net/tun,access=rw"
       "path=/sys/devices,access=r"
-      "--platform" "iommufd=on"
+      "--platform" "iommufd=on,vfio_p2p_dma=off"
     ];
 
     # No balloon with VFIO: the GPU DMAs straight into guest memory, so pages
