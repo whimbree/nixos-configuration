@@ -150,9 +150,9 @@ in {
   }) vmLib.getAllVMs ++ lib.mapAttrsToList (name: vm: {
     # The tap, created for this VM's user.
     # Drop-ins on microvm.nix's templates ("asDropin"): a plain definition of
-    # an instance replaces its template outright (2026-12-03: microvm@blog had
-    # no ExecStart). In a drop-in, Exec lines add to the template's, so the
-    # first, empty one resets them.
+    # an instance replaces its template outright, losing its ExecStart. In a
+    # drop-in, Exec lines add to the template's, so the first, empty one
+    # resets them.
     "microvm-tap-interfaces@${name}" = {
      overrideStrategy = "asDropin";
      serviceConfig = {
@@ -165,7 +165,21 @@ in {
       ExecStop = lib.mkForce [ "" "-${ip} link delete ${tap vm}" ];
     };
     };
-
+  } // lib.optionalAttrs (pci name) {
+    # microvm.nix's pci-setup hands the devices' IOMMU group nodes to
+    # microvm:kvm; they are this VM's VMM's alone.
+    "microvm-pci-devices@${name}" = {
+      overrideStrategy = "asDropin";
+      serviceConfig.ExecStartPost = [ (pkgs.writeShellScript "vfio-own-${name}" ''
+        set -euo pipefail
+        ${lib.concatMapStrings (d: ''
+          g=$(${pkgs.coreutils}/bin/basename "$(${pkgs.coreutils}/bin/readlink -f /sys/bus/pci/devices/${d.path}/iommu_group)")
+          ${pkgs.coreutils}/bin/chown root:${user name} "/dev/vfio/$g"
+          ${pkgs.coreutils}/bin/chmod 0660 "/dev/vfio/$g"
+        '') (lib.filter (d: d.bus == "pci") (vmCfg name).devices)}
+      '') ];
+    };
+  } // {
     "microvm@${name}" = {
       overrideStrategy = "asDropin";
       serviceConfig = {

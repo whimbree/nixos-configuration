@@ -6,7 +6,11 @@
 #
 #   sudo bash scripts/vmm-acceptance.sh            # no VM restarts
 #   sudo bash scripts/vmm-acceptance.sh --restart  # first restart the test VMs
-#   sudo SANDBOXED=navidrome bash scripts/vmm-acceptance.sh  # another sandboxed VM
+#   sudo SANDBOXED=navidrome OTHER=blog bash scripts/vmm-acceptance.sh  # other VMs
+#
+# SANDBOXED is the VM under test; OTHER, a second VM, is what it must not
+# reach. Restarting jellyfin interrupts its users: --restart refuses it unless
+# RESTART_JELLYFIN=yes.
 #
 # Results: PASS (invariant holds), FAIL (invariant broken), ERROR (the test
 # itself could not decide: missing tool, failed setup, unexpected message),
@@ -22,8 +26,9 @@ set -uo pipefail
 # then dies of SIGPIPE, and pipefail turns the match into a failure. Plain
 # grep (to /dev/null) reads to the end.
 
-SANDBOXED=${SANDBOXED:-blog}    # a VM with vmmSandbox = true (SANDBOXED=<vm> to test another)
-LEGACY=${LEGACY:-jellyfin} # a VM still on the shared microvm user (QEMU)
+SANDBOXED=${SANDBOXED:-blog}  # the VM under test
+OTHER=${OTHER:-navidrome}      # another VM, the cross-VM target
+[ "$SANDBOXED" != "$OTHER" ] || { echo "ABORT: SANDBOXED and OTHER must differ"; exit 2; }
 STATE=/var/lib/microvms
 KEYS=/persist/etc/sops/vm-keys
 STORE_RE='^/nix/store/[0-9a-z]{32}-[^/]+$'
@@ -80,21 +85,22 @@ done
 command -v fuser >/dev/null || die "missing tool: fuser"
 # Each identity must be able to run something harmless, or a refusal by
 # runuser itself would look like a denied access.
-for u in bree nobody microvm "vm-$SANDBOXED" wheatley-deploy; do
+for u in bree nobody microvm "vm-$SANDBOXED" "vm-$OTHER" wheatley-deploy; do
   runuser -u "$u" -- true || die "cannot run commands as $u"
 done
 
 if [ "${1:-}" = --restart ]; then
-  # The legacy VM is Jellyfin: restarting it interrupts its users.
-  [ "$LEGACY" != jellyfin ] || [ "${RESTART_JELLYFIN:-}" = yes ] \
-    || die "--restart would restart jellyfin (users!): set RESTART_JELLYFIN=yes, or LEGACY=<another legacy VM>"
-  echo "== restarting $SANDBOXED and $LEGACY"
+  for v in "$SANDBOXED" "$OTHER"; do
+    [ "$v" != jellyfin ] || [ "${RESTART_JELLYFIN:-}" = yes ] \
+      || die "--restart would restart jellyfin (users!): set RESTART_JELLYFIN=yes, or pick other VMs"
+  done
+  echo "== restarting $SANDBOXED and $OTHER"
   t0=$(date +%s)
-  systemctl restart "microvm@$SANDBOXED" "microvm@$LEGACY" || die "restart failed"
+  systemctl restart "microvm@$SANDBOXED" "microvm@$OTHER" || die "restart failed"
   took=$(( $(date +%s) - t0 ))
-  # A stop must end without systemd's timeout and SIGKILL (2026-12-03: with
-  # PrivatePIDs the VMM ignored SIGTERM; every stop took 150 s, then KILL).
-  killed=$(journalctl -u "microvm@$SANDBOXED" -u "microvm@$LEGACY" --since "@$t0" -o cat 2>/dev/null \
+  # A stop must end without systemd's timeout and SIGKILL (a VMM that is PID 1
+  # of its namespace ignores SIGTERM).
+  killed=$(journalctl -u "microvm@$SANDBOXED" -u "microvm@$OTHER" --since "@$t0" -o cat 2>/dev/null \
     | grep -E "stop-sigterm' timed out|with signal SIGKILL" || true)
   restart_result="restart took ${took}s"
   [ -z "$killed" ] && restart_ok=1 || restart_ok=""
@@ -104,7 +110,7 @@ if [ "${1:-}" = --restart ]; then
   # reach the log before the VMM exits; systemd's reboot target does.
   # The console lines reach the journal with a delay: look for up to 15 s.
   clean=()
-  for v in "$SANDBOXED" "$LEGACY"; do
+  for v in "$SANDBOXED" "$OTHER"; do
     r=no
     for _ in $(seq 15); do
       if journalctl -u "microvm@$v" --since "@$t0" -o cat 2>/dev/null \
@@ -115,29 +121,29 @@ if [ "${1:-}" = --restart ]; then
   done
   for _ in $(seq 60); do
     [ "$(systemctl is-active "microvm@$SANDBOXED")" = active ] \
-      && [ "$(systemctl is-active "microvm@$LEGACY")" = active ] && break
+      && [ "$(systemctl is-active "microvm@$OTHER")" = active ] && break
     sleep 1
   done
 fi
-for v in "$SANDBOXED" "$LEGACY"; do
+for v in "$SANDBOXED" "$OTHER"; do
   [ "$(systemctl is-active "microvm@$v")" = active ] || die "microvm@$v is not active"
 done
 pid=$(systemctl show "microvm@$SANDBOXED" -p MainPID --value)
-lpid=$(systemctl show "microvm@$LEGACY" -p MainPID --value)
-[ "${pid:-0}" -gt 0 ] && [ "${lpid:-0}" -gt 0 ] || die "no main process"
+opid=$(systemctl show "microvm@$OTHER" -p MainPID --value)
+[ "${pid:-0}" -gt 0 ] && [ "${opid:-0}" -gt 0 ] || die "no main process"
 inv=$(systemctl show "microvm@$SANDBOXED" -p InvocationID --value)
-linv=$(systemctl show "microvm@$LEGACY" -p InvocationID --value)
+oinv=$(systemctl show "microvm@$OTHER" -p InvocationID --value)
 root=/proc/$pid/root
 
 # Real pointer targets, used below as fixtures: must look like store paths
 # before they are used at all.
 real=$(readlink -- "$STATE/$SANDBOXED/current") || die "cannot read $SANDBOXED/current"
-other=$(readlink -- "$STATE/$LEGACY/current") || die "cannot read $LEGACY/current"
+other=$(readlink -- "$STATE/$OTHER/current") || die "cannot read $OTHER/current"
 [[ "$real" =~ $STORE_RE ]] || die "$SANDBOXED/current is not a store path: $real"
-[[ "$other" =~ $STORE_RE ]] || die "$LEGACY/current is not a store path: $other"
+[[ "$other" =~ $STORE_RE ]] || die "$OTHER/current is not a store path: $other"
 
 echo "== 1. VMs run with their intended identities"
-pass "$SANDBOXED and $LEGACY active"
+pass "$SANDBOXED and $OTHER active"
 if [ -n "${restart_result:-}" ]; then
   [ -n "$restart_ok" ] && pass "both stopped without timeout or SIGKILL ($restart_result)" \
     || fail "a stop timed out or needed SIGKILL ($restart_result)"
@@ -167,7 +173,15 @@ check_ids() { # pid, vm, user, primary group: real, effective, saved and
   pass "$2: no inheritable, permitted, effective or ambient capabilities"
 }
 check_ids "$pid" "$SANDBOXED" "vm-$SANDBOXED" "vm-$SANDBOXED"
-check_ids "$lpid" "$LEGACY" microvm microvm
+check_ids "$opid" "$OTHER" "vm-$OTHER" "vm-$OTHER"
+# No VMM on the shared microvm user.
+onshared=""
+for u in $(systemctl list-units --plain --no-legend --state=active "microvm@*.service" | awk "{print \$1}"); do
+  p=$(systemctl show "$u" -p MainPID --value)
+  [ "${p:-0}" -gt 0 ] || continue
+  [ "$(stat -c %U "/proc/$p")" = microvm ] && onshared+="$u "
+done
+[ -z "$onshared" ] && pass "no VMM runs as the shared microvm user" || fail "VMMs running as microvm: $onshared"
 [ "$(field "$pid" CapBnd)" = 0000000000000000 ] && pass "$SANDBOXED: empty capability bounding set" || fail "$SANDBOXED: CapBnd $(field "$pid" CapBnd)"
 [ "$(field "$pid" NoNewPrivs)" = 1 ] && pass "$SANDBOXED: no new privileges" || fail "$SANDBOXED: NoNewPrivs off"
 
@@ -200,6 +214,25 @@ for dev in /dev/kvm /dev/vhost-net /dev/vhost-vsock; do
   done
   [ -z "$stray" ] && pass "$dev held only by VM units ($(wc -w <<<"$holders") processes)" || fail "$dev held outside VM units: $stray"
 done
+
+echo "== 2b. Passthrough device nodes are their VM's VMM's alone"
+# The VFIO group nodes, the VFIO cdevs and iommufd (bastion/vfio.nix,
+# microvm-sandbox.nix): each a vm-<name> group's, 0660, and closed to
+# everyone else.
+nodes=(); for n in /dev/vfio/[0-9]* /dev/vfio/devices/vfio* /dev/iommu; do [ -c "$n" ] && nodes+=("$n"); done
+if [ "${#nodes[@]}" = 0 ]; then skip "no VFIO or iommufd nodes (no passthrough)"; else
+  for n in "${nodes[@]}"; do
+    m=$(stat -c '%a %U:%G' "$n")
+    [[ "$m" =~ ^660\ root:vm-[a-z0-9-]+$ ]] && pass "$n $m" || fail "$n is $m"
+    for u in bree nobody microvm; do
+      expect_denied "$u cannot open $n" "$u" "" bash -c 'exec 3<>"$1"' _ "$n"
+    done
+    g=$(stat -c %G "$n")
+    if [ "$g" != "vm-$SANDBOXED" ]; then
+      expect_denied "vm-$SANDBOXED cannot open $n ($g's)" "vm-$SANDBOXED" "" bash -c 'exec 3<>"$1"' _ "$n"
+    fi
+  done
+fi
 
 echo "== 3. $SANDBOXED's VMM cannot reach other guests' disks or credentials"
 # Disks of its own outside /microvms/<vm> and /services/<vm>.img
@@ -260,7 +293,7 @@ for p in /microvms /services /blockchain; do
   done
   [ -z "$bad" ] && pass "$SANDBOXED's VMM sees in $p only its own: $(xargs <<<"$entries")" || fail "$SANDBOXED's VMM sees in $p: $bad"
 done
-for p in /home /root /etc/nixos /persist/etc/ssh "$STATE/$LEGACY"; do
+for p in /home /root /etc/nixos /persist/etc/ssh "$STATE/$OTHER"; do
   if [ -e "$root$p" ]; then fail "$SANDBOXED's VMM sees $p"; else pass "$SANDBOXED's VMM does not see $p"; fi
 done
 if extra=$(find "$root/var/lib" -mindepth 1 -maxdepth 2 ! -path "$root$STATE" ! -path "$root$STATE/$SANDBOXED" -printf '/var/lib/%P '); then :; else error "cannot list the VMM's /var/lib"; fi
@@ -268,7 +301,7 @@ if extra=$(find "$root/var/lib" -mindepth 1 -maxdepth 2 ! -path "$root$STATE" ! 
 
 echo "== 4. VMM identities cannot change root's runner pointers"
 # Real state, read only.
-for v in "$SANDBOXED" "$LEGACY"; do
+for v in "$SANDBOXED" "$OTHER"; do
   m=$(stat -c '%U %a' "$STATE/$v")
   [ "$m" = "root 1770" ] && pass "$v directory root's, sticky 1770" || fail "$v directory is $m"
   for p in current booted flake; do
@@ -372,11 +405,18 @@ find "/proc/$pid/fd" -lname /dev/kvm 2>/dev/null | grep . >/dev/null \
   && pass "the VMM holds /dev/kvm (control: authorized access works)" || fail "the VMM has no /dev/kvm open"
 devs=$(find "$root/dev" \( -type c -o -type b \) -printf '%P\n') || error "find failed on the VMM's /dev"
 devs=$(sort <<<"$devs" | tr '\n' ' ')
+prop() { systemctl show "microvm@$SANDBOXED" -p "$1" --value; }
+# A VM with PCI passthrough also has the VFIO and iommufd nodes.
+pci=""; [[ " $(prop BindPaths) " =~ [[:space:]]-?/dev/vfio[:[:space:]] ]] && pci=1
 allowed=" full kvm net/tun null ptmx random tty urandom zero "
-unexpected=""; for x in $devs; do [[ "$allowed" == *" $x "* ]] || unexpected+="$x "; done
+unexpected=""
+for x in $devs; do
+  [[ "$allowed" == *" $x "* ]] && continue
+  [ -n "$pci" ] && [[ "$x" == iommu || "$x" == vfio/* ]] && continue
+  unexpected+="$x "
+done
 [ -n "$devs" ] || error "could not list the VMM's /dev"
 [ -z "$unexpected" ] && pass "the VMM's /dev holds only allowed devices (recursive)" || fail "unexpected devices: $unexpected"
-prop() { systemctl show "microvm@$SANDBOXED" -p "$1" --value; }
 [ "$(prop RestrictAddressFamilies)" = AF_UNIX ] && pass "CONFIG: sockets limited to AF_UNIX" || fail "CONFIG: address families: $(prop RestrictAddressFamilies)"
 deny=" $(prop IPAddressDeny) "
 [[ "$deny" == *" 0.0.0.0/0 "* ]] && [[ "$deny" == *" ::/0 "* ]] && [ -z "$(prop IPAddressAllow)" ] \
@@ -384,7 +424,9 @@ deny=" $(prop IPAddressDeny) "
 [ "$(prop DevicePolicy)" = closed ] && pass "CONFIG: DevicePolicy closed" || fail "CONFIG: DevicePolicy $(prop DevicePolicy)"
 # One entry per line; char-rtc r is systemd's own, from ProtectClock.
 da=$(prop DeviceAllow | sort | tr '\n' ';')
-[ "$da" = "/dev/kvm rw;/dev/net/tun rw;char-rtc r;" ] && pass "CONFIG: DeviceAllow exactly /dev/kvm rw, /dev/net/tun rw (+ char-rtc r)" || fail "CONFIG: DeviceAllow $da"
+want="/dev/kvm rw;/dev/net/tun rw;char-rtc r;"
+[ -n "$pci" ] && want="/dev/iommu rw;/dev/kvm rw;/dev/net/tun rw;char-rtc r;char-vfio-dev rw;"
+[ "$da" = "$want" ] && pass "CONFIG: DeviceAllow exactly $want (char-rtc r: ProtectClock)" || fail "CONFIG: DeviceAllow $da, not $want"
 
 echo "== 6. Nix daemon access"
 # A private writable HOME per user, so a refusal can only come from the daemon; a denial
@@ -412,9 +454,9 @@ systemd-analyze security "microvm@$SANDBOXED" --no-pager 2>/dev/null | tail -1
 
 # The VMMs must not have restarted during the tests.
 [ "$(systemctl show "microvm@$SANDBOXED" -p MainPID --value)" = "$pid" ] \
-  && [ "$(systemctl show "microvm@$LEGACY" -p MainPID --value)" = "$lpid" ] \
+  && [ "$(systemctl show "microvm@$OTHER" -p MainPID --value)" = "$opid" ] \
   && [ "$(systemctl show "microvm@$SANDBOXED" -p InvocationID --value)" = "$inv" ] \
-  && [ "$(systemctl show "microvm@$LEGACY" -p InvocationID --value)" = "$linv" ] \
+  && [ "$(systemctl show "microvm@$OTHER" -p InvocationID --value)" = "$oinv" ] \
   && pass "no VMM restarted during the tests" || fail "a VMM restarted during the tests"
 
 echo
