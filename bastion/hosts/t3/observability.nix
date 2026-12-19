@@ -20,18 +20,34 @@ in
   imports = [ ./observability-clickstack.nix ];
 
   microvm = {
-    # crosvm with its own jail (2026-12-05; was cloud-hypervisor): every
-    # device in its own process with its own namespaces and seccomp filter.
+    # crosvm with its own jail: every device in its own process with its own
+    # namespaces and seccomp filter.
     hypervisor = "crosvm";
-    # Rightsized 2026-12-05: p95 x 1.25 + 0.25 GiB (zram covers p99, p99.9);
-    # ClickHouse is capped at 3.5 (observability-clickstack.nix). Free page
-    # reporting (balloon) gives what the guest doesn't use back to the host.
+    # nixpkgs' crosvm is the 2026-08-03 snapshot; this is the 2026-11-25
+    # commit from nixpkgs PR #551946 (builds and passes review, not merged).
+    # Drop the override once nixpkgs has it or newer.
+    crosvm.package = pkgs.crosvm.overrideAttrs (finalAttrs: _: {
+      version = "0-unstable-2026-11-25";
+      src = pkgs.fetchgit {
+        url = "https://chromium.googlesource.com/chromiumos/platform/crosvm";
+        rev = "4cfcb4055c6227cfbe57d7002858de58524ba02f";
+        hash = "sha256-NJlDoutLGhMDTrLNEgFkAO38GOjU1EBpoogr6cMpRL4=";
+        fetchSubmodules = true;
+      };
+      cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+        inherit (finalAttrs) pname version src;
+        hash = "sha256-if2T2y5l8zWW55RkCujClQwJeUSkUzZjOrP/WZ5xMsc=";
+      };
+    });
+    # p95 x 1.25 + 0.25 GiB (zram covers p99, p99.9); ClickHouse is capped at
+    # 3.5 (observability-clickstack.nix). Free page reporting (balloon) gives
+    # what the guest doesn't use back to the host.
     mem = 5120;
     vcpu = 4;
     balloon = true;
-    # No virtiofs (2026-11-29): the Nix store on a disk image, and the
-    # backup target over NFS (bastion/vm-nfs.nix), below, so the VM's memory
-    # is unshared and freed guest memory goes back to the host.
+    # No virtiofs: the Nix store on a disk image, and the backup target over
+    # NFS (bastion/vm-nfs.nix), below, so the VM's memory is unshared and
+    # freed guest memory goes back to the host.
     shares = [ ];
     volumes = [
       {
