@@ -46,10 +46,10 @@
     # (bastion/memory.nix, stall-canary.nix). Revisit once the VMs are
     # rightsized.
     "zfs.zfs_arc_max=12884901888" # ZFS Max ARC Size 12GB
-    # Flush async writes every 15 s instead of 5: data overwritten within the
-    # window reaches the SSD once. A power cut loses at most 15 s of async
-    # writes; sync writes (ZIL) are unaffected and ZFS stays consistent.
-    "zfs.zfs_txg_timeout=15"
+    # The default, kept explicit: longer intervals cut SSD writes (~13% at
+    # 10 s) but widen the window of async writes lost on a crash. Sync
+    # writes are durable at any interval.
+    "zfs.zfs_txg_timeout=5"
   ];
 
   boot.extraModprobeConfig = ''
