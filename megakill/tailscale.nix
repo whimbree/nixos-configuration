@@ -7,6 +7,9 @@
     # already talks to from 41641 (wheatley: DERP only, ~20 Mbit/s as exit
     # node; seen 2026-12-05 with tcpdump on wheatley).
     port = 41642;
+    # bastion's subnet route to the webrtc VM (bastion/tailscale.nix): Fluxer
+    # voice when Fluxer is loaded over the tailnet.
+    extraSetFlags = [ "--accept-routes" ];
   };
 
   networking.firewall = {

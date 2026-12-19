@@ -182,6 +182,8 @@ in {
         chain from-tailnet {
           ct status dnat accept comment "the sites and the forwards (rewritten in nat-prerouting)"
           oifname "${uplink}" ip daddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 } accept comment "bastion as exit node: the internet, never the home network or the VMs"
+          ip daddr ${vm "webrtc"} udp dport 52000-53999 accept comment "LiveKit media from the tailnet (subnet route, bastion/tailscale.nix)"
+          ip daddr ${vm "webrtc"} tcp dport 7881 accept comment "LiveKit ICE over TCP from the tailnet"
           ${tighten "from-tailnet"}
         }
 

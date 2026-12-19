@@ -25,14 +25,22 @@ let
   ping = src: dst: map (proto: allow src dst // { inherit proto; }) [ "icmp" "ipv6-icmp" ];
   on = tag: port: "${tag}:${toString port}";
 
+  # The webrtc VM, routed by bastion (bastion/tailscale.nix): LiveKit's own
+  # address, offered to tailnet devices for voice. bastion lets only the
+  # media ports through.
+  webrtcRoute = "10.0.1.5/32";
+
   policy = {
     tagOwners = lib.genAttrs [ admin bastion relay vpnExit observability ] (_: [ "bree@" ]);
+    autoApprovers.routes.${webrtcRoute} = [ bastion ];
     # Users' untagged devices: bree's undeclared ones, liz's.
     groups."group:guests" = [ "bree@" "liz@" ];
     acls = [
       (allow [ admin ] [ "*:*" internet ])
       # Public sites resolve to bastion over MagicDNS.
       (allow [ "group:guests" ] [ internet (on bastion "80,443") ])
+      # Fluxer voice for the same devices (LiveKit media, TCP and UDP).
+      (allow [ "group:guests" ] [ "10.0.1.5:7881,52000-53999" ])
       # Deploys and backup pulls.
       (allow [ bastion ] [ (on relay 22) (on admin 22) ])
       (allow [ bastion relay admin ] [ (on observability 4317) ])
