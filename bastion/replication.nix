@@ -32,6 +32,9 @@ let
   # megakill's SSD. megakill keeps a copy on its own lake pool; this one
   # survives losing megakill altogether. Pulled from megakill itself (its
   # key, megakill/replication.nix, can only list and send), not from lake.
+  # Raw sends: the copy stays encrypted with megakill's key, which bastion
+  # never has, so bastion can't read megakill's home or persist (SSH and sops
+  # keys among them). A restore needs megakill's key, kept offline.
   megakill = {
     address = "100.64.0.10";
     source = "syncoid-send@100.64.0.10:rpool/safe";
@@ -97,7 +100,7 @@ in {
       inherit (megakill) source target;
       recursive = true;
       sshKey = "${home}/wheatley_ed25519";
-      sendOptions = "L c";
+      sendOptions = "w";
       recvOptions = "u";
       extraArgs = commonArgs ++ [ "--compress=none" ];
       service.unitConfig.OnFailure = [ "ntfy-unit-result@%n.service" ];

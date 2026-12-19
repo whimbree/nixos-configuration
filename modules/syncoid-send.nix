@@ -30,7 +30,8 @@ let
     esac
     eval "args=($cmd)"
 
-    flags='^-[LceinvPI]+$'
+    # w: raw sends, which carry the source's ciphertext as is.
+    flags='^-[LceinvPIw]+$'
     sendable=${lib.escapeShellArg sendable}
     [ "''${#args[@]}" -ge 2 ] && [ "''${args[0]}" = zfs ] || deny
     case "''${args[1]}" in
