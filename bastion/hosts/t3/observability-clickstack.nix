@@ -107,16 +107,23 @@ let
       <backups>
         <allowed_disk>backups</allowed_disk>
       </backups>
-      <!-- Bound ClickHouse's own diagnostic tables (self-instrumentation we
-           never query) to 3 days so they don't out-grow the real telemetry.
-           These merge into the built-in sections, which use partition_by;
-           opentelemetry_span_log is left alone (it uses a full <engine> and
-           stays near-empty once the query profiler below is off). -->
-      <trace_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></trace_log>
-      <metric_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></metric_log>
-      <asynchronous_metric_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></asynchronous_metric_log>
-      <part_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></part_log>
-      <processors_profile_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></processors_profile_log>
+      <!-- ClickHouse's own diagnostic tables: self-instrumentation we never
+           query. Not created at all, so they cost no writes or merges
+           (metric_log alone flushed every few seconds). -->
+      <trace_log remove="1"/>
+      <metric_log remove="1"/>
+      <asynchronous_metric_log remove="1"/>
+      <query_metric_log remove="1"/>
+      <part_log remove="1"/>
+      <processors_profile_log remove="1"/>
+      <text_log remove="1"/>
+      <query_views_log remove="1"/>
+      <query_thread_log remove="1"/>
+      <opentelemetry_span_log remove="1"/>
+      <asynchronous_insert_log remove="1"/>
+      <latency_log remove="1"/>
+      <error_log remove="1"/>
+      <session_log remove="1"/>
     </clickhouse>
   '';
 
@@ -158,20 +165,10 @@ let
 
   # The release's standalone config supplies its ClickStack routing connector
   # and canonical map schema. This overlay gives each signal an independent
-  # TTL and a persistent, bounded sending queue.
+  # TTL and a bounded in-memory sending queue (a disk queue wrote all
+  # telemetry an extra time, with fsyncs; ClickHouse sits next to it, and
+  # the agents' journal cursors buffer longer outages).
   collectorConfig = pkgs.writeText "clickstack-collector-homelab.yaml" ''
-    extensions:
-      file_storage:
-        directory: /var/lib/clickstack-collector/queue
-        create_directory: true
-        fsync: true
-        recreate: false
-        compaction:
-          on_start: true
-          on_rebound: true
-          directory: /var/lib/clickstack-collector/compaction
-          cleanup_on_start: true
-
     processors:
       # The release default is 1500 MiB, which exceeds this container's
       # 1280 MiB cgroup limit. A distinct processor name is required because
@@ -213,12 +210,11 @@ let
           max_elapsed_time: 0s
         sending_queue:
           enabled: true
-          storage: file_storage
           num_consumers: 4
           # Byte-bounded queues: the four ceilings below total 18 GiB on the
           # 32 GiB collector volume, leaving slack for bbolt compaction copies.
           sizer: bytes
-          queue_size: 10737418240 # 10 GiB
+          queue_size: 268435456 # 256 MiB
       clickhouse/metrics:
         database: ''${env:HYPERDX_OTEL_EXPORTER_CLICKHOUSE_DATABASE}
         endpoint: ''${env:CLICKHOUSE_ENDPOINT}
@@ -234,10 +230,9 @@ let
           max_elapsed_time: 0s
         sending_queue:
           enabled: true
-          storage: file_storage
           num_consumers: 4
           sizer: bytes
-          queue_size: 6442450944 # 6 GiB
+          queue_size: 134217728 # 128 MiB
       clickhouse/traces:
         database: ''${env:HYPERDX_OTEL_EXPORTER_CLICKHOUSE_DATABASE}
         endpoint: ''${env:CLICKHOUSE_ENDPOINT}
@@ -251,9 +246,8 @@ let
           max_elapsed_time: 0s
         sending_queue:
           enabled: true
-          storage: file_storage
           sizer: bytes
-          queue_size: 1073741824 # 1 GiB
+          queue_size: 67108864 # 64 MiB
       clickhouse/sessions:
         database: ''${env:HYPERDX_OTEL_EXPORTER_CLICKHOUSE_DATABASE}
         endpoint: ''${env:CLICKHOUSE_ENDPOINT}
@@ -268,12 +262,11 @@ let
           max_elapsed_time: 0s
         sending_queue:
           enabled: true
-          storage: file_storage
           sizer: bytes
-          queue_size: 1073741824 # 1 GiB
+          queue_size: 67108864 # 64 MiB
 
     service:
-      extensions: [health_check, file_storage]
+      extensions: [health_check]
       pipelines:
         traces:
           processors: [memory_limiter/homelab, filter/drop-low-value-self-telemetry, batch]

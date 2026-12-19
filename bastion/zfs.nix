@@ -39,17 +39,17 @@
   # ZFS ARC tuning. Bootloader/LUKS/hardware kernel params live in boot.nix.
   boot.kernelParams = [
     # 1 GiB, not 4: under memory pressure ARC must be able to shrink well
-    # below its ceiling (2026-11-29 freezes, bastion/memory.nix).
+    # below its ceiling (bastion/memory.nix).
     "zfs.zfs_arc_min=1073741824" # ZFS Min ARC Size 1GB
-    # With all 18 MicroVMs warm, ARC naturally retreated to about 12 GiB only
-    # after direct reclaim. Make that the ceiling so it does not first grow to
-    # 16 GiB and leave the host with only 3-4 GiB of available memory.
-    # 8 GiB on 2026-11-29: at 12, with the VMs warm, the host had about 2 GiB
-    # available and fell into direct reclaim (bastion/memory.nix). Back to 12
-    # on 2026-11-30, after the VMs stopped holding freed memory (off virtiofs)
-    # and bastion rode out a sudden 20 GB with stalls under a second
-    # (stall-canary.nix). Revisit once the VMs are rightsized.
+    # With all MicroVMs warm, ARC settles near 12 GiB; a higher ceiling leaves
+    # the host only a few GiB and pushes it into direct reclaim
+    # (bastion/memory.nix, stall-canary.nix). Revisit once the VMs are
+    # rightsized.
     "zfs.zfs_arc_max=12884901888" # ZFS Max ARC Size 12GB
+    # Flush async writes every 15 s instead of 5: data overwritten within the
+    # window reaches the SSD once. A power cut loses at most 15 s of async
+    # writes; sync writes (ZIL) are unaffected and ZFS stays consistent.
+    "zfs.zfs_txg_timeout=15"
   ];
 
   boot.extraModprobeConfig = ''
