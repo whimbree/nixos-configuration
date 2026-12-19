@@ -1,9 +1,23 @@
-{ config, pkgs, ... }: {
+{ config, lib, pkgs, ... }:
+let vmLib = import ./lib/vm-lib.nix { inherit lib; };
+in {
   # enable tailscale
   # On the default port 41641. Every NixOS host behind the house address needs
   # its own (megakill: 41642): the router drops a second host's packets to a
   # peer the first already reaches from the same port (megakill/tailscale.nix).
-  services.tailscale = { enable = true; };
+  services.tailscale = {
+    enable = true;
+    # Exit node (set by hand until now, kept), and the webrtc VM as a subnet
+    # route: LiveKit offers its own address to tailnet devices next to the
+    # relay's (bastion/hosts/t1/webrtc.nix), since a browser that loaded Fluxer
+    # over the tailnet only sends from tailscale0. Only the media ports are
+    # let through (firewall-nft.nix, from-tailnet). Approved by headscale's
+    # autoApprovers (wheatley/services/headscale-policy.nix).
+    extraSetFlags = [
+      "--advertise-exit-node"
+      "--advertise-routes=${(vmLib.getVM "webrtc").ip}/32"
+    ];
+  };
 
   networking.firewall = {
     # allow the Tailscale UDP port through the firewall

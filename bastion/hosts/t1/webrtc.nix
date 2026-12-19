@@ -8,7 +8,18 @@ let
     vmIndex = vmConfig.index;
   };
 
-  livekitVersion = "v1.9.11";
+  # >= v1.13.0 for rtc.advertise_internal_ip (see livekitConfig below).
+  livekitVersion = "v1.14.1";
+  # LiveKit's config is fluxer's livekit.yaml (NFS, read-only, has the keys),
+  # plus what this VM adds to its own copy at start. Added here and not in
+  # the shared file because LiveKit refuses keys it doesn't know: the setting
+  # ships together with the version that has it.
+  # advertise_internal_ip: 10.0.1.5 is offered next to the relay's address.
+  # Tailnet devices reach the sites over bastion's tailnet address (headscale
+  # extra_records), and Firefox then gathers candidates on tailscale0 only;
+  # from there the relay's public address is unreachable, 10.0.1.5 is not
+  # (bastion advertises it as a subnet route, bastion/tailscale.nix).
+  livekitConfig = "/run/livekit/livekit.yaml";
   # The public address coturn advertises (see coturn.preStart below).
   # With a standby relay (edge.standby) that is whichever relay public DNS
   # points at (the gateway's DDNS switches it), so read the published record.
@@ -169,8 +180,7 @@ in {
       livekit = {
         autoStart = true;
         image = "docker.io/livekit/livekit-server:${livekitVersion}";
-        volumes =
-          [ "/fluxer-config/livekit.yaml:/etc/livekit/livekit.yaml:ro" ];
+        volumes = [ "${livekitConfig}:/etc/livekit/livekit.yaml:ro" ];
         cmd = [ "--config" "/etc/livekit/livekit.yaml" ];
         # ports = [
         #   "0.0.0.0:7880:7880"
@@ -181,6 +191,15 @@ in {
       };
     };
   };
+
+  # The copy LiveKit reads (livekitConfig above), rebuilt at every start.
+  systemd.services.podman-livekit.preStart = lib.mkBefore ''
+    install -d -m 0700 /run/livekit
+    ${pkgs.yq-go}/bin/yq '.rtc.advertise_internal_ip = true' \
+      /fluxer-config/livekit.yaml > ${livekitConfig}.tmp
+    chmod 0600 ${livekitConfig}.tmp
+    mv ${livekitConfig}.tmp ${livekitConfig}
+  '';
 
   # Restart coturn (and, with edge.live, LiveKit, which learns its address
   # only at startup) when the public address changes: the house's dynamic
