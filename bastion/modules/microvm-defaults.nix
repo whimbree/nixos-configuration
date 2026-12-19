@@ -76,10 +76,10 @@ in {
     # error -22"), so the store disk never appears and boot stalls in initrd.
     storeDiskDirect = false;
 
-    # Default hypervisor. VMs without virtiofs move to Firecracker (smallest
-    # device model; returns freed guest memory to the host almost exactly,
-    # airvpn-usa pilot 2026-11-29) with hypervisor = "firecracker".
-    hypervisor = lib.mkDefault "cloud-hypervisor";
+    # Firecracker: smallest device model, returns freed guest memory to the
+    # host. Each VM still names its hypervisor; cloud-hypervisor is for PCI
+    # passthrough, as Firecracker has no VFIO (or virtiofs).
+    hypervisor = lib.mkDefault "firecracker";
 
     # Default resource allocation (can be overridden per VM)
     mem = lib.mkDefault 512;

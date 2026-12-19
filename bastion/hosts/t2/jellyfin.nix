@@ -16,43 +16,30 @@ let
   enableAutoUpdate = false;
 in {
   microvm = {
-    # QEMU hangs if mem is exactly 2048 (microvm.nix issue #171).
-    # Rightsized 2026-12-05: p95 x 1.25 + 0.25 GiB (zram covers p99, p99.9).
-    mem = 7686; # 7.5 GiB, off the round number like before (issue #171)
+    mem = 7686; # ~7.5 GiB, sized from p95 use (zram covers the peaks)
     hotplugMem = 0;
     vcpu = 4;
 
-    # Cloud Hypervisor, set explicitly (not left to microvm-defaults.nix) since
-    # it's chosen for VFIO passthrough. Since 2026-12-19. History: on CH v50
-    # (2026-05-25, a07814c) every cuCtxCreate failed with Xid 32 /
-    # CUDA_ERROR_LAUNCH_FAILED, and we moved to QEMU. That was blamed on CH
-    # truncating the 6 GB VRAM BAR to 256 MB, which was wrong: the host shows
-    # Region 1 [size=256M] too (the 1660 Ti has no Resizable BAR; BAR1 is a
-    # window into VRAM, not all of it). The real cause is unknown; CH v55's
-    # mediated NVIDIA BAR0 config mirror (a quirk QEMU has long handled) is
-    # the prime suspect. If transcoding fails again, back to "qemu".
+    # Cloud Hypervisor for VFIO passthrough (Firecracker has none). Fallback
+    # if transcoding fails (Xid 32 / CUDA_ERROR_LAUNCH_FAILED): "qemu".
+    # A 256M BAR1 in the guest is normal: the 1660 Ti has no Resizable BAR,
+    # and the host shows the same size.
     hypervisor = "cloud-hypervisor";
 
-    # No balloon with a passed-through device: the GPU DMAs straight into
-    # guest memory, so pages the balloon hands back to the host could still be
-    # targets of DMA. QEMU refuses balloon discards while VFIO is attached; CH
-    # isn't known to, so it stays off here.
+    # No balloon with VFIO: the GPU DMAs straight into guest memory, so pages
+    # handed back to the host could still be DMA targets.
     balloon = false;
 
-    # Pass through the GTX 1660 Ti (IOMMU Group 18, 2c:00.0) for NVENC/NVDEC.
-    # The host must have vfio-pci bound to all four functions of the group
-    # (see bastion/vfio.nix). Only the GPU function is forwarded here; the
-    # audio/USB functions remain vfio-pci-bound on the host and unused.
-    # microvm.nix translates this to --device path=/sys/bus/pci/devices/... for CH.
+    # GTX 1660 Ti (IOMMU group 18) for NVENC/NVDEC. The host binds all four
+    # functions of the group to vfio-pci (bastion/vfio.nix); only the GPU is
+    # forwarded.
     devices = [{
       bus = "pci";
       path = "0000:2c:00.0";
     }];
 
-    # Share VPN config from host
-    # Its config and database (a 1.5 GB SQLite file) on a disk image
-    # (scripts/vm-to-images) instead of virtiofs, where every query that
-    # missed SQLite's cache went out to bastion and back (2026-11-30).
+    # Config and its 1.5 GB SQLite database live on a disk image, not
+    # virtiofs: every cache miss would round-trip to bastion.
     shares = [ ];
 
     volumes = [
