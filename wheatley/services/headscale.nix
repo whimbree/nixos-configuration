@@ -19,61 +19,20 @@
 # downgrade, so going back means the snapshot taken first as well:
 # rpool/safe/services@pre-headscale-0.26.1-20261130-194843.
 let
-  # Extra MagicDNS names. Tailscale takes only addresses here (no CNAME), so
-  # names that should follow a tailnet node are listed by node and resolved
-  # at runtime (headscale-extra-records below).
+  tailnet = import ../../tailnet.nix;
   gatewayVhosts = self.nixosConfigurations.gateway.config.services.nginx.virtualHosts;
-  followNode = node: name: { inherit name node; };
-  nodeRecords =
+  extraRecords = pkgs.writeText "headscale-extra-records.json" (builtins.toJSON ((map
     # Every name the gateway serves, at bastion, so tailnet devices reach the
     # sites directly instead of via the relay.
-    map (followNode "bastion.whimsy.ts")
-      (lib.filter (n: n != "_" && !(lib.hasInfix "*" n) && !(lib.elem n edge.tailnetOnly.viaNode))
-        (lib.attrNames gatewayVhosts))
+    (name: { inherit name; type = "A"; value = tailnet.bastion; })
+    (lib.filter (n: n != "_" && !(lib.hasInfix "*" n) && !(lib.elem n edge.tailnetOnly.viaNode))
+      (lib.attrNames gatewayVhosts)))
     # Straight to the observability node, which only admin devices may reach.
-    ++ [ (followNode observability.tailnet.host observability.public.host) ]
-    # headplane, served on the tailnet only (services/nginx.nix).
-    ++ [ (followNode "wheatley.whimsy.ts" "headplane.whimsical.cloud") ];
-  fixedRecords = [
+    ++ [{ name = observability.public.host; type = "A"; value = tailnet.observability; }]
     # bastion's initrd on its unlock tunnel (ssh -J wheatley root@bastion-unlock).
-    { name = "bastion-unlock.whimsy.ts"; type = "A"; value = edge.tunnel.initrd.ip; }
-  ];
-  extraRecordsFile = "/var/lib/headscale/extra-records.json";
-
-  # Looks each node up in MagicDNS and writes the records file, which headscale
-  # reloads on change. A failed lookup keeps the address from the last file:
-  # at boot tailscale cannot resolve until headscale is up, and headscale
-  # needs the file first.
-  writeExtraRecords = pkgs.writeShellApplication {
-    name = "headscale-extra-records";
-    runtimeInputs = [ pkgs.dnsutils pkgs.jq pkgs.coreutils ];
-    text = ''
-      out=${extraRecordsFile}
-      old=$(jq -c . "$out" 2>/dev/null || echo '[]')
-      addrs='{}'
-      for node in ${lib.concatStringsSep " " (lib.unique (map (r: r.node) nodeRecords))}; do
-        a=$(dig +short +time=2 +tries=1 "$node" A @100.100.100.100 2>/dev/null \
-          | grep -E '^100\.' | head -1 || true)
-        [ -n "$a" ] || echo "could not resolve $node; keeping its last address" >&2
-        addrs=$(jq -c --arg k "$node" --arg v "$a" '. + {($k): $v}' <<<"$addrs")
-      done
-      new=$(jq -c -n --argjson old "$old" --argjson addrs "$addrs" \
-        --argjson fixed ${lib.escapeShellArg (builtins.toJSON fixedRecords)} \
-        --argjson follow ${lib.escapeShellArg (builtins.toJSON nodeRecords)} '
-          ($old | map({(.name): .value}) | add // {}) as $prev
-          | $fixed + [ $follow[]
-              | {name, type: "A",
-                 value: (if $addrs[.node] != "" then $addrs[.node] else $prev[.name] end)}
-              | select(.value != null) ]')
-      if [ "$new" != "$old" ]; then
-        tmp=$(mktemp "$out.XXXX")
-        jq . <<<"$new" > "$tmp"
-        chmod 0644 "$tmp"
-        mv "$tmp" "$out"
-        echo "records updated"
-      fi
-    '';
-  };
+    ++ [{ name = "bastion-unlock.whimsy.ts"; type = "A"; value = edge.tunnel.initrd.ip; }]
+    # headplane, served on the tailnet only (services/nginx.nix).
+    ++ [{ name = "headplane.whimsical.cloud"; type = "A"; value = tailnet.wheatley; }]));
 
   stunPort = if edge.enable then 3479 else 3478;
 
@@ -131,7 +90,7 @@ let
       };
       search_domains = [ ];
     } // (if edge.enable
-      then { extra_records_path = extraRecordsFile; }
+      then { extra_records_path = "${extraRecords}"; }
       else { extra_records = [ ]; });
     logtail.enabled = false;
   };
@@ -167,23 +126,6 @@ in {
   };
   sops.secrets.headplane_cookie_secret.owner = config.services.headscale.user;
 
-  systemd.services.headscale-extra-records = {
-    description = "Resolve headscale's extra DNS records from MagicDNS";
-    wantedBy = [ "headscale.service" ];
-    before = [ "headscale.service" ];
-    after = [ "var-lib-headscale.mount" ];
-    requires = [ "var-lib-headscale.mount" ];
-    serviceConfig = {
-      Type = "oneshot";
-      User = config.services.headscale.user;
-      Group = config.services.headscale.group;
-      ExecStart = lib.getExe writeExtraRecords;
-    };
-  };
-  systemd.timers.headscale-extra-records = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = { OnUnitActiveSec = "1min"; OnBootSec = "1min"; };
-  };
 
   # State in /services, which is snapshotted and backed up (root rolls back).
   fileSystems."/var/lib/headscale" = {

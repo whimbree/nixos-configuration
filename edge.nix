@@ -129,7 +129,7 @@ in
       ip = "10.100.0.2";
       # bastion's tailnet address: where tailnet devices reach the sites
       # directly (headscale extra_records, bastion/edge.nix).
-      tailnetIp = "100.64.0.4";
+      tailnetIp = (import ./tailnet.nix).bastion;
       publicKey = "CmcOLf5dkvtOx10u1PzTsH3siLC1lW6/fIRRfQgwkgQ=";
     };
     # bastion's initrd: its own small tunnel to the relay, so the cryptkey
