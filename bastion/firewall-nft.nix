@@ -210,6 +210,7 @@ in {
             ip saddr ${vm "forgejo-runner"} ip daddr ${vm "forgejo"} tcp dport 3000 accept comment "forgejo actions"
           ''}
           ip saddr ${vm "nextcloud"} ip daddr ${gateway.ip} tcp dport 443 accept comment "nextcloud and collabora by their names, straight to the gateway"
+          ip saddr ${vm "observability"} ip daddr ${gateway.ip} tcp dport ${toString gateway.viaNodePort} accept comment "observability.bspwr.com from the tailnet, passed through"
           ip daddr ${tier0} jump vm-to-gateway
           ip saddr ${tier0} ip daddr . tcp dport @gateway_backends accept comment "the gateway to the backends it proxies"
           ip saddr ${tier0} ip daddr ${vms} jump gateway-to-vm

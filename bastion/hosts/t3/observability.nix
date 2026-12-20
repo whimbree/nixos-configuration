@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  edge,
   pkgs,
   vmName,
   mkVMNetworking,
@@ -161,6 +162,21 @@ in
     '';
   };
 
+  # observability.bspwr.com: TLS passes through untouched to the gateway,
+  # which holds the certificate and serves the name only to this VM. The
+  # PROXY header carries the visitor's tailnet address for the gateway's
+  # logs. Who may connect here is the headscale policy's call (admin devices).
+  services.nginx = {
+    enable = true;
+    streamConfig = ''
+      server {
+        listen 443;
+        proxy_protocol on;
+        proxy_pass ${edge.gateway.ip}:${toString edge.gateway.viaNodePort};
+      }
+    '';
+  };
+
   services.tailscale.enable = true;
   services.tailscale.openFirewall = true;
   # No tailnet DNS: nothing in this VM resolves tailnet names, and with it
@@ -175,6 +191,7 @@ in
     # guests, and they should reach exactly these ports, not everything.
     allowedTCPPorts = [
       22
+      443 # observability.bspwr.com, passed to the gateway
       observability.ports.otlpGrpc
       observability.ports.hyperdx
     ];

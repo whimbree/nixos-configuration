@@ -29,10 +29,11 @@ let
   };
 
   public = {
-    # Flip only after the private-bootstrap gate in the activation runbook.
-    enabled = false;
+    # On the tailnet only: the observability node passes it to the gateway
+    # (edge.tailnetOnly.viaNode).
+    enabled = true;
     domain = "bspwr.com";
-    record = "splunk";
+    record = "observability";
     host = "${public.record}.${public.domain}";
     hyperdxUrl = "https://${public.host}";
   };

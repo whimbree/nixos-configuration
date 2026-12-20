@@ -93,6 +93,10 @@ in {
   # The relay routes by SNI from edge.domains; a vhost outside that list would
   # be unreachable through it.
   assertions = map (name: {
+    assertion = config.services.nginx.virtualHosts ? ${name};
+    message = "edge.tailnetOnly lists ${name}, which the gateway does not serve.";
+  }) (edge.tailnetOnly.members ++ edge.tailnetOnly.viaNode)
+  ++ map (name: {
     assertion = name == "_"
       || lib.any (d: name == d || lib.hasSuffix ".${d}" name) edge.domains;
     message = "gateway vhost ${name} is not covered by edge.domains (edge.nix).";
@@ -192,6 +196,19 @@ in {
       limit_req_zone $binary_remote_addr zone=hyperdx_login:10m rate=10r/m;
     ''
     + ''
+      # Who is asking: a tailnet device (the headscale policy admits only
+      # admins and guests to bastion's 80/443), the observability node
+      # passing its tailnet visitors through, or anyone else.
+      # Keyed on the connection's own source, never the address the relay
+      # claims in its PROXY header: relayed traffic arrives from the relay's
+      # tunnel address and is always public, so a compromised relay cannot
+      # pose as a tailnet device.
+      geo $realip_remote_addr $tailnet_access {
+        default public;
+        100.64.0.0/10 member;
+        ${observability.vm.ip} observability-node;
+      }
+
       map $host $x_robots_tag {
         default        "noindex, nofollow";
         "blog.bspwr.com" "";
@@ -215,7 +232,12 @@ in {
     ];
 
     clientMaxBodySize = "100M"; # Reasonable file size limit
-    commonHttpConfig = lib.optionalString edge.enable ''
+    commonHttpConfig = ''
+      # The observability node passes its tailnet visitors' addresses (PROXY
+      # protocol, viaNodePort). Logs and rate limits only: access is decided
+      # by the connection's own source ($realip_remote_addr), never by this.
+      set_real_ip_from ${observability.vm.ip};
+    '' + lib.optionalString edge.enable ''
       # Trust client addresses only from the relay's tunnel address.
       ${lib.concatMapStringsSep "\n" (ip: "set_real_ip_from ${ip};") relayIps}
       real_ip_header proxy_protocol;
@@ -250,11 +272,18 @@ in {
       # /.within.website/, where Anubis serves its challenge assets and API.
       vhost
       // {
+        extraConfig = (vhost.extraConfig or "")
+          + lib.optionalString (lib.elem _name edge.tailnetOnly.members) ''
+            if ($tailnet_access = public) { return 444; }
+          ''
+          + lib.optionalString (lib.elem _name edge.tailnetOnly.viaNode) ''
+            if ($tailnet_access != observability-node) { return 444; }
+          '';
         locations = (vhost.locations or { }) // {
           "~ /\\.(?!well-known|within\\.website/)".return = "404";
         };
       }
-    ) {
+    ) ({
       # Default catch-all server
       "_" = {
         default = true;
@@ -873,6 +902,8 @@ in {
     // lib.optionalAttrs publicHyperdxEnabled {
       "${hyperdxPublicHost}" = {
         useACMEHost = observability.public.domain;
+        # Only on the observability node's port; nothing else serves it.
+        listen = [{ addr = "0.0.0.0"; port = edge.gateway.viaNodePort; ssl = true; proxyProtocol = true; }];
         forceSSL = true;
         locations."/robots.txt" = restrictiveRobotsTxt;
 
@@ -907,7 +938,7 @@ in {
           '';
         };
       };
-    };
+    });
   };
 
   services.anubis.instances = {
@@ -1083,8 +1114,10 @@ in {
   networking.firewall = {
     allowedTCPPorts = [ 22 80 443 ];
     # PROXY protocol listener: the edge relays only.
-    extraInputRules = lib.mkIf edge.enable ''
+    extraInputRules = lib.optionalString edge.enable ''
       ip saddr { ${lib.concatStringsSep ", " relayIps} } tcp dport ${toString edge.gateway.proxyPort} accept comment "PROXY protocol: the edge relays"
+    '' + ''
+      ip saddr ${observability.vm.ip} tcp dport ${toString edge.gateway.viaNodePort} accept comment "PROXY protocol: the observability node"
     '';
   };
 }

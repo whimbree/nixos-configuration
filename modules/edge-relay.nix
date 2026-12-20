@@ -190,8 +190,13 @@ in
         map $ssl_preread_server_name $edge_backend {
           hostnames;
           ${lib.concatMapStringsSep "\n  " (d: ".${d} edge_gateway;") edge.domains}
+          ${lib.concatMapStringsSep "\n  " (n: "${n} edge_drop;")
+            (edge.tailnetOnly.members ++ edge.tailnetOnly.viaNode)}
           default edge_local;
         }
+
+        # Tailnet-only sites: nothing listens here, so the connection closes.
+        upstream edge_drop { server 127.0.0.1:9; }
 
         upstream edge_gateway { server ${gateway.ip}:${toString gateway.proxyPort}; }
         upstream edge_local { server 127.0.0.1:${toString localTlsPort}; }

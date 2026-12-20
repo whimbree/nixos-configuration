@@ -1,4 +1,4 @@
-{ config, lib, self, ... }:
+{ config, lib, self, edge, ... }:
 let
   inherit (lib) attrNames filter;
 
@@ -19,7 +19,10 @@ let
   isProxied = name:
     let vh = gatewayVhosts.${name};
     in (vh.locations or { }) ? "/" && (vh.locations."/".proxyPass or null) != null;
-  bastionDomains = filter isProxied (attrNames gatewayVhosts);
+  # Tailnet-only sites are refused from here by design.
+  bastionDomains = filter (n: isProxied n
+    && !(lib.elem n (edge.tailnetOnly.members ++ edge.tailnetOnly.viaNode)))
+    (attrNames gatewayVhosts);
 
   # Generic "is the site reachable + TLS healthy" check. We deliberately accept
   # any status < 500 because many of these apps sit behind their own auth and

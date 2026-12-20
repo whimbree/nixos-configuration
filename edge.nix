@@ -75,6 +75,27 @@ in
   #  built and tested as lookout, exit node and standby relay with failover
   #  (standby, failover below); waiting to be installed (docs/atlas.md).
 
+  # Sites served only to the tailnet. The relay drops them, and the gateway
+  # refuses any other source. Tailnet devices reach them through headscale's
+  # extra_records, which point every gateway name at bastion.
+  tailnetOnly = {
+    # Any device the headscale policy lets reach bastion's 80/443: admin
+    # devices and guests.
+    members = [
+      "deluge.bspwr.com"
+      "prowlarr.bspwr.com"
+      "sonarr.bspwr.com"
+      "radarr.bspwr.com"
+      "lidarr.bspwr.com"
+      "slskd.bspwr.com"
+      "media-dc.bspwr.com"
+    ];
+    # Reached through their own tailnet node, so the headscale policy decides
+    # who gets in (observability: admin devices only). The gateway serves them
+    # only to that node.
+    viaNode = [ "observability.bspwr.com" ];
+  };
+
   # Served by the gateway VM. Matches the apex and every subdomain.
   domains = [
     "bspwr.com"
@@ -128,6 +149,10 @@ in
     # TLS listener that requires a PROXY protocol header. 443 stays a plain TLS
     # listener for the LAN and the other VMs.
     proxyPort = 8443;
+    # TLS with a PROXY protocol header from the tailnet nodes in
+    # tailnetOnly.viaNode, so the logs show the real device. Serves only
+    # those names.
+    viaNodePort = 8444;
   };
 
   # Every MicroVM on bastion. The relay routes this block into the tunnel.
