@@ -280,7 +280,9 @@ in {
       client_body_timeout 60s;
       client_header_timeout 60s;
       send_timeout 300s;
-      keepalive_timeout 65s;
+      # Short enough that a browser which just joined the tailnet soon opens
+      # a new connection (over the tailnet) instead of reusing its public one.
+      keepalive_timeout 15s;
 
       # Standard buffering settings (efficient for most content)
       client_body_buffer_size 128k;
