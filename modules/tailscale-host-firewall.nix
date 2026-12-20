@@ -65,8 +65,10 @@ in {
           # Exit node, subnet routes: tailnet traffic leaves with this
           # host's address. Port forwards (DNAT) keep the tailnet source, so
           # the destination can tell tailnet devices apart (bastion's gateway).
+          # (`ct status != dnat` would compare the whole status, always true.)
           type nat hook postrouting priority srcnat; policy accept;
-          iifname "tailscale0" oifname != "tailscale0" ct status != dnat masquerade
+          iifname "tailscale0" ct status dnat accept
+          iifname "tailscale0" oifname != "tailscale0" masquerade
         }
       '';
     };
