@@ -20,6 +20,7 @@
     # ./cockpit.nix
     # ./virtualisation.nix
     ./clamav.nix
+    ./gatus.nix
     ./networking.nix
     ./observability-host.nix
     ./microvm.nix

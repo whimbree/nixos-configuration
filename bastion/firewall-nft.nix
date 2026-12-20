@@ -161,6 +161,7 @@ in {
         chain input-from-vms {
           ct state established,related accept
           ip saddr @nfs_clients tcp dport 2049 accept comment "NFS"
+          ip saddr ${gateway.ip} tcp dport ${toString config.services.gatus.settings.web.port} accept comment "status.bspwr.com (internal gatus)"
           drop comment "nothing else on bastion"
         }
 

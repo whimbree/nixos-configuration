@@ -89,6 +89,7 @@ in
       "lidarr.bspwr.com"
       "slskd.bspwr.com"
       "media-dc.bspwr.com"
+      "status.bspwr.com" # internal gatus, on bastion
     ];
     # Reached through their own tailnet node, so the headscale policy decides
     # who gets in (observability: admin devices only). The gateway serves them
