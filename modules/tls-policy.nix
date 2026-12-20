@@ -10,7 +10,8 @@ lib.mkIf config.services.nginx.enable {
 
   services.nginx = {
     sslProtocols = "TLSv1.3";
-    sslCiphers = null; # TLS 1.2 and older only; TLS 1.3's are set below
+    # No TLS 1.2 cipher list: TLS 1.2 is off. TLS 1.3's ciphers: Ciphersuites below.
+    sslCiphers = null;
     # Its group list includes P-256; ours replaces it.
     recommendedTlsSettings = lib.mkForce false;
     commonHttpConfig = ''
