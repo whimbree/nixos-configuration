@@ -271,6 +271,10 @@ let
         resource."service.name" = fileLog.serviceName;
         start_at = fileLog.startAt;
         storage = "file_storage";
+        # The receiver saves its read positions after every poll, changed or
+        # not; at the 200 ms default that was ~2 MB/s of SSD writes on
+        # bastion for two quiet files. New lines arrive up to 2 s later.
+        poll_interval = "2s";
         include_file_path = true;
         retry_on_failure = {
           enabled = true;
