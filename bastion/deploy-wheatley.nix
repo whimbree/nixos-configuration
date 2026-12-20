@@ -23,6 +23,10 @@ let
     environment = {
       HOME = home;
       DEPLOY_FLAKE = "github:whimbree/nixos-configuration";
+      # Fetch main afresh on every run. Nix otherwise reuses its cached copy
+      # of a github: ref for up to an hour, and a run started soon after a
+      # push would deploy the previous main.
+      NIX_CONFIG = "tarball-ttl = 0";
     };
     serviceConfig = {
       Type = "oneshot";
@@ -35,8 +39,6 @@ let
     # flake check` over every configuration, nightly). It skips no signature
     # or trust check: what gets deployed is trusted because it is main on
     # GitHub (see the backlog: authenticated deploys).
-    # Nix re-fetches the github: ref once its cached copy is over an hour
-    # old (tarball-ttl), so each nightly run sees the current main.
     script = ''
       exec deploy --skip-checks \
         --ssh-opts "-i ${home}/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes" \
