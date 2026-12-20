@@ -29,7 +29,9 @@ let
     # Many apps answer 401/403/302 without a login; a dead one refuses or 5xx.
     conditions = [ "[CONNECTED] == true" "[STATUS] < 500" ];
     alerts = ntfyAlert;
-  }) gatewayCfg.services.nginx.virtualHosts);
+  }) (removeAttrs gatewayCfg.services.nginx.virtualHosts [
+    "status.bspwr.com" # this page; gatus checking itself says nothing
+  ]));
 
   # tailnet.nix must match what headscale actually assigned.
   tailnet = import ../tailnet.nix;
