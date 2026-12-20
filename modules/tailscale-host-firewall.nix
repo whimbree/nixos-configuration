@@ -63,9 +63,10 @@ in {
         }
         chain postrouting {
           # Exit node, subnet routes: tailnet traffic leaves with this
-          # host's address.
+          # host's address. Port forwards (DNAT) keep the tailnet source, so
+          # the destination can tell tailnet devices apart (bastion's gateway).
           type nat hook postrouting priority srcnat; policy accept;
-          iifname "tailscale0" oifname != "tailscale0" masquerade
+          iifname "tailscale0" oifname != "tailscale0" ct status != dnat masquerade
         }
       '';
     };
