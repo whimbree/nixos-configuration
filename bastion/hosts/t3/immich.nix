@@ -84,6 +84,16 @@ in {
 
   homelab.containerAutoUpdate.enable = enableAutoUpdate;
 
+  # Shared links for visitors outside the tailnet: the gateway sends them
+  # here instead of to Immich, so login and API stay tailnet only.
+  services.immich-public-proxy = {
+    enable = true;
+    immichUrl = "http://localhost:2283";
+    publicBaseUrl = "https://immich.bspwr.com";
+    port = 3000;
+    openFirewall = true; # bastion lets only the gateway reach it
+  };
+
   virtualisation.oci-containers = {
     backend = "podman";
     containers = {

@@ -207,6 +207,35 @@ in {
         default public;
         100.64.0.0/10 member;
         ${observability.vm.ip} observability-node;
+        # Nextcloud and Collabora call each other by their public names.
+        ${(vmLib.getVM "nextcloud").ip} nextcloud-vm;
+      }
+
+      # Nextcloud outside the tailnet: share links and what their pages load,
+      # nothing else (no login, no API, no sync). $uri is normalized, so
+      # ../ tricks resolve before the match.
+      map "$tailnet_access:$uri" $nextcloud_allowed {
+        default 0;
+        "~^(member|nextcloud-vm):" 1;
+        "~^public:/(index\.php/)?s/[^/]+" 1;
+        "~^public:/public\.php/" 1;
+        "~^public:/(index\.php/)?apps/(files_sharing|richdocuments|viewer|theming|files_pdfviewer|text)/" 1;
+        "~^public:/ocs/v2\.php/apps/(files_sharing|richdocuments|text|theming)/" 1;
+        "~^public:/(index\.php/)?core/preview" 1;
+        "~^public:/(index\.php/)?(css|js)/" 1;
+        "~^public:/(index\.php/)?csrftoken$" 1;
+        "~^public:/(core|dist|apps|custom_apps|themes|resources)/[^?]+\.(js|mjs|css|map|svg|png|jpg|gif|ico|webp|woff2?|ttf|json|wasm)$" 1;
+        "~^public:/favicon\.ico$" 1;
+      }
+
+      # Collabora outside the tailnet: the editor that share links open, not
+      # its admin console, metrics, discovery or conversion API.
+      map "$tailnet_access:$uri" $collabora_denied {
+        default 0;
+        "~^public:/browser/[^/]+/admin" 1;
+        "~^public:/(cool|lool)/(adminws|convert-to|getMetrics)" 1;
+        "~^public:/hosting/(discovery|capabilities)" 1;
+        "~^public:/loleaflet" 1;
       }
 
       map $host $x_robots_tag {
@@ -425,10 +454,26 @@ in {
         };
       };
 
+      # Tailnet members get Immich; everyone else Immich Public Proxy in the
+      # same VM, which serves shared links (/share/..., /s/...) and nothing
+      # else. Same links work for both.
       "immich.bspwr.com" = {
         useACMEHost = "bspwr.com";
         forceSSL = true;
+        extraConfig = ''
+          if ($tailnet_access = public) { rewrite ^(.*)$ /__public$1 last; }
+        '';
         locations."/robots.txt" = restrictiveRobotsTxt;
+        locations."^~ /__public/" = {
+          proxyPass = "http://10.0.3.1:3000/";
+          extraConfig = ''
+            internal;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+          '';
+        };
         locations."/" = {
           proxyPass = "http://10.0.3.1:2283"; # Immich web UI port
           proxyWebsockets = true;
@@ -464,6 +509,9 @@ in {
       "nextcloud.bspwr.com" = {
         useACMEHost = "bspwr.com";
         forceSSL = true;
+        extraConfig = ''
+          if ($nextcloud_allowed = 0) { return 404; }
+        '';
         locations."/robots.txt" = restrictiveRobotsTxt;
         locations."/push/" = {
           proxyPass = "http://10.0.3.2:7867";
@@ -509,6 +557,9 @@ in {
       "collabora.bspwr.com" = {
         useACMEHost = "bspwr.com";
         forceSSL = true;
+        extraConfig = ''
+          if ($collabora_denied) { return 404; }
+        '';
         locations."/robots.txt" = restrictiveRobotsTxt;
         locations."/" = {
           proxyPass = "http://10.0.3.2:9980";
