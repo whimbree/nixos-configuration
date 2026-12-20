@@ -165,7 +165,9 @@ in {
     tier = vmConfig.tier;
     hypervisor = vmConfig.hypervisor;
     ipAddress = (vmLib.getVM vmName).ip;
-    journalMaxUse = "4G";
+    # The journal was most of each VM's disk writes. In RAM it costs no SSD
+    # wear; observability holds the durable copy.
+    journalInMemory = true;
     # The Collector memory_limiter controls heap backpressure at 128 MiB, but
     # systemd's cgroup also charges its EROFS executable pages, journal/filelog
     # reads, and persistent-queue page cache.

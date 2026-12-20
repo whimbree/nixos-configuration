@@ -394,6 +394,23 @@ in
       description = "Bound for persistent systemd journal storage.";
     };
 
+    journalInMemory = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Keep the journal in RAM (Storage=volatile) instead of on disk. Every
+        record is shipped to the central store within seconds, so the local
+        copy only matters if the node crashes before shipping it, or during
+        a central outage longer than journalRuntimeMaxUse holds.
+      '';
+    };
+
+    journalRuntimeMaxUse = mkOption {
+      type = types.str;
+      default = "64M";
+      description = "Bound for the in-memory journal when journalInMemory is set.";
+    };
+
     queueMaxMiB = mkOption {
       type = types.ints.positive;
       default = 32;
@@ -583,11 +600,15 @@ in
       };
     };
 
-    services.journald.settings.Journal = {
-      Storage = "persistent";
-      SystemMaxUse = cfg.journalMaxUse;
-      MaxRetentionSec = "1month";
-    };
+    services.journald.settings.Journal =
+      if cfg.journalInMemory then {
+        Storage = "volatile";
+        RuntimeMaxUse = cfg.journalRuntimeMaxUse;
+      } else {
+        Storage = "persistent";
+        SystemMaxUse = cfg.journalMaxUse;
+        MaxRetentionSec = "1month";
+      };
 
     services.opentelemetry-collector = {
       enable = true;
@@ -611,7 +632,7 @@ in
 
         receivers = {
           journald = {
-            directory = "/var/log/journal";
+            directory = if cfg.journalInMemory then "/run/log/journal" else "/var/log/journal";
             start_at = "end";
             priority = "debug";
             all = true;
