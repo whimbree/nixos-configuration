@@ -135,6 +135,7 @@ in {
         chain nat-prerouting {
           type nat hook prerouting priority dstnat; policy accept;
           iifname "tailscale0" ip daddr ${tunnel.home.tailnetIp} tcp dport { 80, 443 } dnat to ${gateway.ip} comment "the sites, from the tailnet"
+          iifname "tailscale0" ip daddr ${tunnel.home.tailnetIp} udp dport 443 dnat to ${gateway.ip} comment "the sites over HTTP/3, from the tailnet"
           ${lines (map (dnatRule "fib daddr type local") localForwards)}
           ${lines (map (dnatRule ''iifname "${uplink}" ip saddr ${houseNet}'') (houseForwards ++ vpnExitForwards))}
         }
@@ -189,6 +190,7 @@ in {
         }
 
         chain from-relay {
+          ip saddr ${vms} drop comment "the relays cannot speak for the VMs"
           ip saddr ${set relays} ip daddr ${gateway.ip} oifname "${gateway.interface}" tcp dport ${toString gateway.proxyPort} accept comment "the sites"
           ${lines (lib.unique (map (f: "ip daddr ${f.ip} ${f.proto} dport ${edgePort f} accept") edge.forwards))}
           drop comment "nothing else from the relays"

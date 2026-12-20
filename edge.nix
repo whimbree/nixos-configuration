@@ -169,6 +169,7 @@ in
   in [
     # Public port 22 stays free (for the honeypot later): git over SSH is
     # ssh://git@git.bspwr.com:2222.
+    (on "gateway" "udp" "443") # the sites over HTTP/3 (QUIC)
     (on "forgejo" "tcp" "2222") # git over SSH
     ((on "airvpn-switzerland" "tcp" "18089") // { to = "46279"; }) # Monero RPC
     (on "webrtc" "udp" "3478") # coturn STUN/TURN

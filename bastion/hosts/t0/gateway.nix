@@ -178,10 +178,10 @@ in {
     user = "nginx";
     group = "nginx";
 
-    # Default SSL configuration for all vhosts
-    sslCiphers =
-      "ECDHE-RSA-AES256-GCM-SHA512:DHE-RSA-AES256-GCM-SHA512:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384";
-    sslProtocols = "TLSv1.2 TLSv1.3";
+    # TLS 1.3 only (its suites are fixed; no cipher list). OpenSSL prefers the
+    # post-quantum hybrid X25519MLKEM768 whenever the client offers it.
+    sslCiphers = null;
+    sslProtocols = "TLSv1.3";
 
     appendHttpConfig = ''
       proxy_temp_path /var/cache/nginx/proxy_temp;
@@ -246,6 +246,9 @@ in {
 
       # Security headers for all sites
       add_header Strict-Transport-Security "max-age=15552000; includeSubDomains" always;
+      # HTTP/3 on the same port, over UDP (every site but those on their
+      # own port, which browsers then simply don't upgrade).
+      add_header Alt-Svc 'h3=":443"; ma=86400' always;
       add_header X-Robots-Tag $x_robots_tag always;
 
       # Hide backend's X-Robots-Tag to avoid duplicates
@@ -282,7 +285,7 @@ in {
       send_timeout 300s;
       # Short enough that a browser which just joined the tailnet soon opens
       # a new connection (over the tailnet) instead of reusing its public one.
-      keepalive_timeout 15s;
+      keepalive_timeout 10s;
 
       # Standard buffering settings (efficient for most content)
       client_body_buffer_size 128k;
@@ -303,6 +306,8 @@ in {
       # /.within.website/, where Anubis serves its challenge assets and API.
       vhost
       // {
+        # HTTP/3 (QUIC) wherever the site uses the shared listeners.
+        quic = !(vhost ? listen);
         extraConfig = (vhost.extraConfig or "")
           + lib.optionalString (lib.elem _name edge.tailnetOnly.members) ''
             if ($tailnet_access = public) { return 444; }
@@ -318,6 +323,8 @@ in {
       # Default catch-all server
       "_" = {
         default = true;
+        # QUIC: one listener per address carries reuseport.
+        reuseport = true;
         useACMEHost = "bspwr.com";
         forceSSL = true;
         locations."/robots.txt" = restrictiveRobotsTxt;
@@ -1183,6 +1190,7 @@ in {
   # SSH, HTTP, HTTPS
   networking.firewall = {
     allowedTCPPorts = [ 22 80 443 ];
+    allowedUDPPorts = [ 443 ]; # HTTP/3
     # PROXY protocol listener: the edge relays only.
     extraInputRules = lib.optionalString edge.enable ''
       ip saddr { ${lib.concatStringsSep ", " relayIps} } tcp dport ${toString edge.gateway.proxyPort} accept comment "PROXY protocol: the edge relays"
