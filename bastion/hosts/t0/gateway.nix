@@ -178,10 +178,7 @@ in {
     user = "nginx";
     group = "nginx";
 
-    # TLS 1.3 only (its suites are fixed; no cipher list). OpenSSL prefers the
-    # post-quantum hybrid X25519MLKEM768 whenever the client offers it.
-    sslCiphers = null;
-    sslProtocols = "TLSv1.3";
+    # TLS versions, key exchange and certificate keys: modules/tls-policy.nix.
 
     appendHttpConfig = ''
       proxy_temp_path /var/cache/nginx/proxy_temp;

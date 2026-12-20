@@ -33,9 +33,7 @@ in {
     user = "nginx";
     group = "nginx";
 
-    sslCiphers =
-      "ECDHE-RSA-AES256-GCM-SHA512:DHE-RSA-AES256-GCM-SHA512:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES256-GCM-SHA384";
-    sslProtocols = "TLSv1.2 TLSv1.3";
+    # TLS versions, key exchange and certificate keys: modules/tls-policy.nix.
 
     appendHttpConfig = ''
       # Security headers for all sites

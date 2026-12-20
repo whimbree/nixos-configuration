@@ -53,6 +53,9 @@ in {
         SSH_LISTEN_HOST = "0.0.0.0";
         SSH_LISTEN_PORT = 2222;
         SSH_PORT = 2222;
+        # Post-quantum hybrid only (modules/ssh-crypto.nix for OpenSSH; Go's
+        # SSH has no sntrup761).
+        SSH_SERVER_KEY_EXCHANGES = "mlkem768x25519-sha256";
       };
 
       service.DISABLE_REGISTRATION = true;

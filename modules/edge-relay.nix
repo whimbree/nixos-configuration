@@ -42,6 +42,11 @@ in
       owner = "systemd-network";
       restartUnits = [ "systemd-networkd.service" ];
     };
+    # This relay's tunnel preshared key (bastion holds the same value).
+    sops.secrets."wg-edge-psk" = {
+      owner = "systemd-network";
+      restartUnits = [ "systemd-networkd.service" ];
+    };
 
     systemd.network.netdevs."20-${tunnel.interface}" = {
       netdevConfig = {
@@ -59,6 +64,7 @@ in
         # The home end and every VM behind it: relayed HTTPS to the gateway,
         # forwarded ports, and (once live) the VMs' outbound traffic.
         AllowedIPs = [ "${tunnel.home.ip}/32" edge.vmSubnet ];
+        PresharedKeyFile = config.sops.secrets."wg-edge-psk".path;
       }] ++ lib.optional (tunnel.initrd.publicKey != null) {
         # bastion's initrd (remote unlock): its own address only.
         PublicKey = tunnel.initrd.publicKey;

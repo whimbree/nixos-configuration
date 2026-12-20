@@ -33,6 +33,17 @@ in
       owner = "systemd-network";
       restartUnits = [ "systemd-networkd.service" ];
     };
+    # Preshared keys, one per relay tunnel (the same value in the relay's
+    # sops file): mixed into WireGuard's handshake, so a recording of the
+    # tunnel stays sealed even if Curve25519 falls.
+    sops.secrets."wg-edge-psk" = {
+      owner = "systemd-network";
+      restartUnits = [ "systemd-networkd.service" ];
+    };
+    sops.secrets."wg-edge-psk-standby" = lib.mkIf standby.enable {
+      owner = "systemd-network";
+      restartUnits = [ "systemd-networkd.service" ];
+    };
 
     systemd.network.netdevs."20-${tunnel.interface}" = {
       netdevConfig = {
@@ -53,6 +64,7 @@ in
         # nothing by itself; the policy rules below decide what goes in.
         AllowedIPs = [ "0.0.0.0/0" ];
         PersistentKeepalive = 25;
+        PresharedKeyFile = config.sops.secrets."wg-edge-psk".path;
       }];
     };
 
@@ -259,6 +271,7 @@ in
         Endpoint = "${standby.hostname}:${toString st.port}";
         AllowedIPs = [ "0.0.0.0/0" ];
         PersistentKeepalive = 25;
+        PresharedKeyFile = config.sops.secrets."wg-edge-psk-standby".path;
       }];
     };
     systemd.network.networks."20-${st.interface}" = lib.mkIf standby.enable {

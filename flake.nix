@@ -82,6 +82,8 @@
             ./bastion/modules/microvm-defaults.nix # Common VM config
             ./bastion/modules/vm-nfs-mounts.nix # NFS mounts from bastion
             ./modules/dns-guard.nix # no plain DNS leaving the VM
+            ./modules/ssh-crypto.nix
+            ./modules/tls-policy.nix
             ./modules/nftables.nix # the firewall as one nftables ruleset
             ./bastion/modules/container-auto-update.nix
             ./modules/lix.nix

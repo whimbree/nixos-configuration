@@ -13,4 +13,6 @@
   ./nftables.nix
   ./protect-essentials.nix
   ./dns-guard.nix
+  ./ssh-crypto.nix
+  ./tls-policy.nix
 ]
