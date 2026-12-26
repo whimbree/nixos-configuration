@@ -91,6 +91,7 @@
       port = 22;
       authorizedKeys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINfnYIsi2Obl8sSRYvyoUHPRanfUqwMhtp9c79tQofkZ whimbree@pm.me"
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKAaFo+SMgaPgO9iwYrJQaZ44r+/70GucA7lb253SS/Y bree@pixel"
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH+baB6WxRgTBFQLoNNcw706A5Egd3gS5hCWl0nMDE+q bree@megakill"
       ];
       # Copied into the initrd via boot.initrd.secrets by the ssh module.
